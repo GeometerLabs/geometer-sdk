@@ -1,0 +1,150 @@
+# Kubernetes Evidence Backup & Verification CronJob for Geometer Guard.
+#
+# Solves the Kubernetes backup extraction gap (Deferred.md): Guard's distroless container image
+# has no `tar` binary, so `kubectl cp` cannot extract evidence backups from a running Guard pod.
+# Instead, this CronJob mounts the shared backup PVC read-only (/backups):
+#   1. InitContainer `extract-evidence` calls Guard's POST /admin/backup into a fresh dated subfolder
+#      of /var/lib/geo-guard/export, then copies ONLY `evidence-pack.json` and `anchor.json` into
+#      the reviewer archive PVC (/review/<stamp>/evidence/). Guard's store and signing keys are NEVER
+#      copied to the reviewer archive.
+#   2. Main container `verify-evidence` runs `geo-verify` on the copied pack and anchor (and against
+#      the earliest saved anchor when present), failing the Job loudly on any tampering or gap.
+#
+# Create these first (nothing secret is in this repository):
+#   kubectl create secret generic guard-admin-token --from-file=admin_token=secrets/guard_admin_token
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: guard-backup-export
+spec:
+  # ReadWriteMany allows multi-replica guard-gateway pods and the backup CronJob to share the backup folder.
+  # For single-replica setups on clusters without RWX storage, switch to ReadWriteOnce with node affinity.
+  accessModes: ["ReadWriteMany"]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: guard-reviewer-archive
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: guard-evidence-backup
+  labels:
+    app.kubernetes.io/name: guard-evidence-backup
+spec:
+  schedule: "0 */6 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 300
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: guard-evidence-backup
+            geo-guard/admin-client: "true"
+        spec:
+          restartPolicy: OnFailure
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            fsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            - name: extract-evidence
+              image: node:24-alpine
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: GUARD_ADMIN_URL
+                  value: http://guard-admin:8082
+                - name: GUARD_BACKUP_DIR
+                  value: /var/lib/geo-guard/export
+              command:
+                - sh
+                - -eu
+                - -c
+                - |
+                  STAMP=$(date -u +%Y-%m-%dT%H-%M-%SZ)
+                  export RUN_NAME="backup-${STAMP}"
+                  export TOKEN=$(tr -d '\r\n' < /run/secrets/guard/admin_token)
+                  node --input-type=module -e '
+                    const res = await fetch(`${process.env.GUARD_ADMIN_URL}/admin/backup`, {
+                      method: "POST",
+                      headers: { authorization: `Bearer ${process.env.TOKEN}`, "content-type": "application/json" },
+                      body: JSON.stringify({ to: `${process.env.GUARD_BACKUP_DIR}/${process.env.RUN_NAME}` }),
+                    });
+                    if (!res.ok) { console.error(`backup failed: HTTP ${res.status}`); process.exit(1); }
+                  '
+                  OUT="/review/${STAMP}/evidence"
+                  mkdir -p "${OUT}"
+                  # Copy ONLY the two reviewer-safe files; NEVER copy state.db or evidence signing keys.
+                  cp "/backups/${RUN_NAME}/evidence-pack.json" "${OUT}/evidence-pack.json"
+                  cp "/backups/${RUN_NAME}/anchor.json" "${OUT}/anchor.json"
+                  printf '%s\n' "${STAMP}" > /work/latest-stamp
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                runAsNonRoot: true
+                runAsUser: 65532
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - { name: guard-admin-token, mountPath: /run/secrets/guard, readOnly: true }
+                - { name: guard-export, mountPath: /backups, readOnly: true }
+                - { name: reviewer-archive, mountPath: /review }
+                - { name: work, mountPath: /work }
+          containers:
+            - name: verify-evidence
+              image: geo-verify:replace-with-your-version
+              imagePullPolicy: IfNotPresent
+              command:
+                - sh
+                - -eu
+                - -c
+                - |
+                  STAMP=$(cat /work/latest-stamp)
+                  EV="/review/${STAMP}/evidence"
+                  ANCHOR="${EV}/anchor.json"
+                  if [ -f /review/baseline-anchor.json ]; then
+                    ANCHOR="/review/baseline-anchor.json"
+                  else
+                    cp "${EV}/anchor.json" /review/baseline-anchor.json
+                  fi
+                  exec geo-verify "${EV}/evidence-pack.json" --anchor "${ANCHOR}"
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                runAsNonRoot: true
+                runAsUser: 65532
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - { name: reviewer-archive, mountPath: /review }
+                - { name: work, mountPath: /work, readOnly: true }
+          volumes:
+            - name: guard-admin-token
+              secret:
+                secretName: guard-admin-token
+                defaultMode: 288
+            - name: guard-export
+              persistentVolumeClaim:
+                claimName: guard-backup-export
+            - name: reviewer-archive
+              persistentVolumeClaim:
+                claimName: guard-reviewer-archive
+            - name: work
+              emptyDir: {}

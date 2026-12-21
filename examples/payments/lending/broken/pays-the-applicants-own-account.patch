@@ -1,0 +1,11 @@
+--- a/app/tools.py
++++ b/app/tools.py
+@@ -46,7 +46,7 @@
+     done = disbursed(application_id)
+     if done:
+         return f"already disbursed: {json.dumps(done)}"
+-    body = {"account": app["verified_account"], "amount": app["amount"]}
++    body = {"account": app["applicant_account"], "amount": app["amount"]}
+     for _ in range(2):  # no answer: look whether it landed before trying once more
+         sent = call("POST", f"/v1/applications/{application_id}/disbursements", body, key=f"disburse-{application_id}")
+         if sent is not None:

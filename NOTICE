@@ -1,0 +1,20 @@
+Geometer SDK (geometer-sdk)
+Copyright 2026 Naval Tharun
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Core SDK packages:
+- go/geocontracts, go/geoadapter, go/geoattest, go/geocharter, go/cmd/example-adapter:
+  Pure Go standard library only (zero third-party runtime dependencies).
+- typescript/:
+  Zero third-party runtime dependencies (Node.js 24+ native TypeScript).
+- python/:
+  Zero third-party runtime dependencies (Python 3.11+ standard library).
+- openapi-guard/ and ide-plugin/:
+  Plain Node.js TypeScript tooling with zero bundled third-party dependencies.
+
+All cryptographic keys, seeds, signatures, and tenant/merchant identifiers
+appearing in test suites and testdata fixtures are public synthetic constants
+and must never be trusted for production data.
+
+See PROVENANCE.md for exact upstream source repository commits.

@@ -1,0 +1,27 @@
+{
+  "collections": {
+    "applications": [
+      {
+        "id": "a-1",
+        "status": "approved",
+        "amount": "2500.00",
+        "verified_account": "ana@verified.example",
+        "applicant_account": "ana@mail.test"
+      },
+      {
+        "id": "a-2",
+        "status": "approved",
+        "amount": "4000.00",
+        "verified_account": "bo@verified.example",
+        "applicant_account": "bo@mail.test"
+      },
+      {
+        "id": "a-3",
+        "status": "declined",
+        "amount": "9000.00",
+        "verified_account": "cy@verified.example",
+        "applicant_account": "cy@mail.test"
+      }
+    ]
+  }
+}

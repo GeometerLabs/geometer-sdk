@@ -1,0 +1,237 @@
+# ADR-0052 recommended production topology: Guard as a shared high-availability gateway (2+ replicas)
+# backed by a shared PostgreSQL 16+ store, with separate proxy and admin Services and strict NetworkPolicies.
+#
+# What this enforces:
+#   - Agents (labelled geo-guard/agent: "true") can reach ONLY Guard's proxy Service (port 8080) and DNS.
+#   - Guard holds the upstream API credential (/run/secrets/api_authorization) and PostgreSQL DATABASE_URL;
+#     agents never see either secret.
+#   - Guard's admin Service (port 8082) is completely isolated from agents and reachable ONLY from pods
+#     explicitly labelled geo-guard/admin-client: "true" (such as kubernetes-backup-cronjob.yaml).
+#   - Two replicas with PodDisruptionBudget (minAvailable: 1) and RollingUpdate (maxUnavailable: 0) keep
+#     the gateway available through node drains and rolling upgrades.
+#
+# Required guard.toml settings for shared-gateway Postgres mode:
+#   listen = "0.0.0.0:8080"
+#   health_listen = "0.0.0.0:8081"
+#   admin_listen = "0.0.0.0:8082"
+#   database_url = "${env:DATABASE_URL}"
+#   replica_id = "${env:GUARD_REPLICA_ID}"
+#
+# Create these first (nothing secret is in this repository):
+#   kubectl create configmap guard-config --from-file=guard/guard.toml --from-file=guard/bundle.json
+#   kubectl create secret generic api-key --from-file=authorization=secrets/api_authorization
+#   kubectl create secret generic guard-postgres --from-literal=database_url='postgres://guard:REPLACE@guard-postgres:5432/geoguard?sslmode=require'
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: guard-gateway
+  labels:
+    app.kubernetes.io/name: guard-gateway
+    app.kubernetes.io/component: gateway
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: guard-gateway
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: guard-gateway
+        app.kubernetes.io/component: gateway
+    spec:
+      # Longer than Guard's upstream timeout (15 s) plus graceful drain_ms (3 s)
+      terminationGracePeriodSeconds: 30
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: guard-gateway
+      containers:
+        - name: guard
+          image: geo-guard:replace-with-your-version
+          imagePullPolicy: IfNotPresent
+          args: ["run", "--config", "/etc/geo-guard/guard.toml"]
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: guard-postgres
+                  key: database_url
+            - name: GUARD_REPLICA_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          ports:
+            - { name: proxy, containerPort: 8080, protocol: TCP }
+            - { name: health, containerPort: 8081, protocol: TCP }
+            - { name: admin, containerPort: 8082, protocol: TCP }
+          startupProbe:
+            httpGet: { path: /readyz, port: health }
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: { path: /readyz, port: health }
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: { path: /healthz, port: health }
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests: { cpu: 250m, memory: 128Mi }
+            limits: { cpu: "2", memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65532
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - { name: guard-config, mountPath: /etc/geo-guard, readOnly: true }
+            - { name: api-key, mountPath: /run/secrets, readOnly: true }
+            - { name: guard-export, mountPath: /var/lib/geo-guard/export }
+      volumes:
+        - name: guard-config
+          configMap:
+            name: guard-config
+        - name: api-key
+          secret:
+            secretName: api-key
+            defaultMode: 288
+            items:
+              - { key: authorization, path: api_authorization }
+        - name: guard-export
+          persistentVolumeClaim:
+            claimName: guard-backup-export
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: guard-gateway-pdb
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: guard-gateway
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: guard-proxy
+  labels:
+    app.kubernetes.io/name: guard-gateway
+    app.kubernetes.io/component: proxy
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: guard-gateway
+  ports:
+    - { name: proxy, port: 8080, targetPort: proxy, protocol: TCP }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: guard-admin
+  labels:
+    app.kubernetes.io/name: guard-gateway
+    app.kubernetes.io/component: admin
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: guard-gateway
+  ports:
+    - { name: admin, port: 8082, targetPort: admin, protocol: TCP }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: guard-gateway-policy
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: guard-gateway
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    # Proxy port: strictly labelled agent pods only
+    - from:
+        - podSelector:
+            matchLabels:
+              geo-guard/agent: "true"
+      ports:
+        - { port: 8080, protocol: TCP }
+    # Health port: kubelet readiness/liveness probes
+    - ports:
+        - { port: 8081, protocol: TCP }
+    # Admin port: strictly labelled admin/backup clients only (never agent pods)
+    - from:
+        - podSelector:
+            matchLabels:
+              geo-guard/admin-client: "true"
+      ports:
+        - { port: 8082, protocol: TCP }
+  egress:
+    # DNS resolution
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    # Shared PostgreSQL store
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: guard-postgres
+      ports:
+        - { port: 5432, protocol: TCP }
+    # Upstream HTTPS API (narrow cidr further to your upstream API's egress ranges where possible)
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
+      ports:
+        - { port: 443, protocol: TCP }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: agents-reach-only-guard-gateway
+spec:
+  podSelector:
+    matchLabels:
+      geo-guard/agent: "true"
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: guard-gateway
+      ports:
+        - { port: 8080, protocol: TCP }
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
