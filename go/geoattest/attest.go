@@ -1,15 +1,26 @@
 // Package geoattest builds and offline-verifies tamper-evident, Ed25519-signed
-// hash chains across all Geometer domains (core, commerce, markets, memory).
+// hash chains across all Geometer domains (core, commerce, markets, memory,
+// privacy, and quantum).
 //
 // Design & architectural boundary:
 //   - Pure Go standard library only (zero third-party dependencies).
 //   - Zero I/O, zero wall-clock calls (callers pass recorded timestamps), and
 //     zero randomness (Ed25519 signing is deterministic; keys are generated
 //     outside this package).
-//   - Domain-parameterized via Chain.DomainPrefix (for example
-//     "geometer-commerce-attest/1", "geometer-markets-attest/1", or
-//     "geometer-core-attest/1") so hashes and signatures from one domain or
-//     format version can never be replayed or confused with another.
+//   - Domain-parameterized via Chain.DomainPrefix (for example DomainCommerce,
+//     DomainMarkets, DomainMemory, DomainPrivacy, DomainQuantum, or DomainCore)
+//     so hashes and signatures from one domain or format version can never be
+//     replayed or confused with another.
+//
+// Cross-pack consumption:
+//   - Use ComputeEventHash to deterministically compute an entry digest for a
+//     given domain prefix, sequence number, previous hash, UTC timestamp, and
+//     Event payload.
+//   - Use Recorder + Sign to append events and emit Ed25519-signed checkpoints.
+//   - Use VerifyChain for pure hash-chain integrity checks (returning the
+//     verified head Hash), Verify / VerifyComplete for full checkpoint signature
+//     verification, and WrapEnvelope / VerifyEnvelope for geometer.envelope/1
+//     interchange across Geometer packs and geo-verify.
 //
 // Core invariants:
 //   1. An entry's hash commits to the chain's DomainPrefix, its 1-based
@@ -43,13 +54,22 @@ import (
 	"time"
 )
 
-// Standard Geometer attestation domain prefixes. Callers may also supply a
-// custom versioned domain prefix (for example "acme-payments-attest/1").
+// Standard Geometer attestation domain prefixes. Callers in domain packs may
+// select the matching constant or supply a custom versioned domain prefix
+// (for example "acme-payments-attest/1").
 const (
-	DomainCore     = "geometer-core-attest/1"
+	// DomainCore is the attestation domain prefix for Geometer core/agents records.
+	DomainCore = "geometer-core-attest/1"
+	// DomainCommerce is the attestation domain prefix for Geometer Commerce packs.
 	DomainCommerce = "geometer-commerce-attest/1"
-	DomainMarkets  = "geometer-markets-attest/1"
-	DomainMemory   = "geometer-memory-attest/1"
+	// DomainMarkets is the attestation domain prefix for Geometer Markets packs.
+	DomainMarkets = "geometer-markets-attest/1"
+	// DomainMemory is the attestation domain prefix for Geometer Memory packs.
+	DomainMemory = "geometer-memory-attest/1"
+	// DomainPrivacy is the attestation domain prefix for Geometer Privacy packs.
+	DomainPrivacy = "geometer-privacy-attest/1"
+	// DomainQuantum is the attestation domain prefix for Geometer Quantum packs.
+	DomainQuantum = "geometer-quantum-attest/1"
 )
 
 // Mode indicates whether a chain records live production traffic or simulated
@@ -245,7 +265,27 @@ type Entry struct {
 	Hash     Hash      `json:"hash"`
 }
 
-func entryHash(domain string, seq uint64, prev Hash, recorded time.Time, ev Event) (Hash, error) {
+// ComputeEventHash deterministically computes the domain-separated SHA-256 hash
+// of a single chain entry from its domain prefix, 1-based sequence number,
+// previous entry hash (or Chain.Genesis() when seq == 1), UTC recording
+// timestamp, and canonically JSON-encoded Event.
+//
+// Callers in external packs can use ComputeEventHash directly to construct or
+// independently recompute entry digests with the exact same canonical encoding
+// enforced by Recorder.Append, VerifyChain, and Verify.
+func ComputeEventHash(domain string, seq uint64, prev Hash, recorded time.Time, ev Event) (Hash, error) {
+	if domain == "" {
+		return Hash{}, fmt.Errorf("%w: domain prefix must be non-empty", ErrInvalid)
+	}
+	if seq == 0 {
+		return Hash{}, fmt.Errorf("%w: entry sequence number must be >= 1", ErrInvalid)
+	}
+	if recorded.IsZero() {
+		return Hash{}, fmt.Errorf("%w: recorded timestamp must be non-zero", ErrInvalid)
+	}
+	if _, err := ev.Key(); err != nil {
+		return Hash{}, err
+	}
 	norm, err := ev.normalized()
 	if err != nil {
 		return Hash{}, err
@@ -347,7 +387,7 @@ func (r *Recorder) Append(ev Event, recorded time.Time) (Entry, error) {
 		return Entry{}, err
 	}
 	recUTC := recorded.UTC()
-	h, err := entryHash(r.chain.DomainPrefix, r.seq+1, r.head, recUTC, norm)
+	h, err := ComputeEventHash(r.chain.DomainPrefix, r.seq+1, r.head, recUTC, norm)
 	if err != nil {
 		return Entry{}, err
 	}
@@ -547,6 +587,27 @@ func VerifyComplete(chain Chain, entries []Entry, checkpoints []Checkpoint, keys
 	return nil
 }
 
+// VerifyChain validates chain identity and verifies every link in entries
+// deterministically without requiring checkpoints:
+//   - contiguous 1-based sequence numbers (1..len(entries))
+//   - exact Prev linkage starting from chain.Genesis()
+//   - valid, unique Event keys ("<kind>/<id>")
+//   - non-zero, monotonically non-decreasing UTC timestamps
+//   - exact Hash match against ComputeEventHash
+//
+// On success, VerifyChain returns the verified head Hash (which equals
+// chain.Genesis() when entries is empty).
+func VerifyChain(chain Chain, entries []Entry) (Hash, error) {
+	if err := chain.Validate(); err != nil {
+		return Hash{}, err
+	}
+	heads, err := verifyEntries(chain, entries)
+	if err != nil {
+		return Hash{}, err
+	}
+	return heads[len(entries)], nil
+}
+
 func verifyEntries(chain Chain, entries []Entry) ([]Hash, error) {
 	heads := make([]Hash, len(entries)+1)
 	heads[0] = chain.Genesis()
@@ -570,7 +631,7 @@ func verifyEntries(chain Chain, entries []Entry) ([]Hash, error) {
 		if e.Recorded.IsZero() || (i > 0 && e.Recorded.Before(entries[i-1].Recorded)) {
 			return nil, fmt.Errorf("%w: entry %d timestamp is zero or precedes entry %d", ErrInvalid, seq, i)
 		}
-		want, err := entryHash(chain.DomainPrefix, e.Seq, e.Prev, e.Recorded, e.Event)
+		want, err := ComputeEventHash(chain.DomainPrefix, e.Seq, e.Prev, e.Recorded, e.Event)
 		if err != nil {
 			return nil, fmt.Errorf("entry %d: %w", seq, err)
 		}

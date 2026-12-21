@@ -1,0 +1,13 @@
+{
+  "name": "@geometer/init",
+  "version": "0.1.0",
+  "description": "Put Geometer in front of the MCP servers your agent uses: finds or installs geo, previews the change, asks, then suggests the next step.",
+  "homepage": "https://geometer.dev/docs/mcp-wrap",
+  "type": "module",
+  "bin": { "init": "bin/init.js" },
+  "files": ["bin", "src", "README.md", "LICENSE"],
+  "engines": { "node": ">=18" },
+  "scripts": { "test": "node --test test/" },
+  "license": "Apache-2.0",
+  "dependencies": {}
+}

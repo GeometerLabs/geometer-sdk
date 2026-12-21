@@ -43,12 +43,17 @@ type Envelope struct {
 	Payload        json.RawMessage `json:"payload"`
 }
 
-// WrapEnvelope wraps a Bundle into a geometer.envelope/1 Envelope with a
-// canonical SHA-256 payload digest.
+// WrapEnvelope deterministically wraps a Bundle into a geometer.envelope/1
+// Envelope with a canonical SHA-256 payload digest ("sha256:<64-hex>").
 //
 // product is typically one of "agents", "commerce", "markets", "memory",
-// "geometerdb", "quantum", or "trust". format defaults to "AttestationBundle"
-// if empty.
+// "privacy", "quantum", "geometerdb", or "trust". format names the artifact
+// kind (for example "DisputePack", "ExecutionReceipt", or "PrivacyLedger") and
+// defaults to "AttestationBundle" if empty.
+//
+// WrapEnvelope fills bundle.FormatVersion from bundle.Chain.DomainPrefix when
+// omitted, rejects mismatched domain prefixes, canonicalizes the JSON payload,
+// and emits an Envelope compatible with VerifyEnvelope and `geo-verify inspect`.
 func WrapEnvelope(product, format string, bundle Bundle, anchor *Anchor) (Envelope, error) {
 	if product == "" {
 		return Envelope{}, fmt.Errorf("%w: envelope requires a non-empty product", ErrInvalid)

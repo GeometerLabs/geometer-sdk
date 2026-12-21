@@ -79,24 +79,116 @@ func buildTestChain(t *testing.T, domain string, priv ed25519.PrivateKey) (Chain
 
 func TestChainVerifyAcrossDomains(t *testing.T) {
 	priv := deterministicKey(7)
-	for _, domain := range []string{DomainCore, DomainCommerce, DomainMarkets, DomainMemory} {
+	allDomains := []string{
+		DomainCore,
+		DomainCommerce,
+		DomainMarkets,
+		DomainMemory,
+		DomainPrivacy,
+		DomainQuantum,
+	}
+	seenGenesis := make(map[Hash]string, len(allDomains))
+	for _, domain := range allDomains {
 		chain, entries, checkpoints, keys := buildTestChain(t, domain, priv)
+		head, err := VerifyChain(chain, entries)
+		if err != nil {
+			t.Fatalf("domain %s failed VerifyChain: %v", domain, err)
+		}
+		if head != entries[len(entries)-1].Hash {
+			t.Fatalf("domain %s VerifyChain head %s != last entry hash %s", domain, head, entries[len(entries)-1].Hash)
+		}
 		if err := VerifyComplete(chain, entries, checkpoints, keys); err != nil {
 			t.Fatalf("domain %s failed VerifyComplete: %v", domain, err)
 		}
-	}
-
-	// Same chain identity under two different domain prefixes must yield distinct genesis hashes.
-	gCommerce := sampleChain(DomainCommerce, ModeLive).Genesis()
-	gMarkets := sampleChain(DomainMarkets, ModeLive).Genesis()
-	if gCommerce == gMarkets {
-		t.Fatalf("expected distinct genesis hashes across domain prefixes")
+		g := chain.Genesis()
+		if prevDomain, exists := seenGenesis[g]; exists {
+			t.Fatalf("genesis collision between %s and %s", prevDomain, domain)
+		}
+		seenGenesis[g] = domain
 	}
 
 	// Live vs shadow mode must also produce distinct genesis hashes.
+	gLive := sampleChain(DomainCommerce, ModeLive).Genesis()
 	gShadow := sampleChain(DomainCommerce, ModeShadow).Genesis()
-	if gCommerce == gShadow {
+	if gLive == gShadow {
 		t.Fatalf("expected distinct genesis hashes for live vs shadow mode")
+	}
+}
+
+func TestComputeEventHashAndVerifyChain(t *testing.T) {
+	chain := sampleChain(DomainPrivacy, ModeLive)
+	t1 := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+
+	// Empty chain verifies cleanly and returns the chain genesis hash.
+	emptyHead, err := VerifyChain(chain, nil)
+	if err != nil {
+		t.Fatalf("VerifyChain(empty): %v", err)
+	}
+	if emptyHead != chain.Genesis() {
+		t.Fatalf("empty VerifyChain head %s != genesis %s", emptyHead, chain.Genesis())
+	}
+
+	// Equivalent JSON payloads with different key order / whitespace must produce identical hashes.
+	evA := Event{ID: "p-1", Kind: "redaction", Payload: json.RawMessage(`{"b":2, "a":1}`)}
+	evB := Event{ID: "p-1", Kind: "redaction", Payload: json.RawMessage(`{"a":1,"b":2}`)}
+	hA, err := ComputeEventHash(DomainPrivacy, 1, chain.Genesis(), t1, evA)
+	if err != nil {
+		t.Fatalf("ComputeEventHash(evA): %v", err)
+	}
+	hB, err := ComputeEventHash(DomainPrivacy, 1, chain.Genesis(), t1.In(time.FixedZone("IST", 19800)), evB)
+	if err != nil {
+		t.Fatalf("ComputeEventHash(evB): %v", err)
+	}
+	if hA != hB {
+		t.Fatalf("expected identical deterministic hashes across key ordering & timezone: %s vs %s", hA, hB)
+	}
+
+	// Different domain prefix produces a different hash for the exact same event.
+	hQuantum, err := ComputeEventHash(DomainQuantum, 1, chain.Genesis(), t1, evB)
+	if err != nil {
+		t.Fatalf("ComputeEventHash(DomainQuantum): %v", err)
+	}
+	if hA == hQuantum {
+		t.Fatalf("expected distinct event hashes for DomainPrivacy vs DomainQuantum")
+	}
+
+	// Input validation errors fail cleanly with ErrInvalid.
+	if _, err := ComputeEventHash("", 1, chain.Genesis(), t1, evB); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("expected ErrInvalid for empty domain, got %v", err)
+	}
+	if _, err := ComputeEventHash(DomainPrivacy, 0, chain.Genesis(), t1, evB); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("expected ErrInvalid for seq 0, got %v", err)
+	}
+	if _, err := ComputeEventHash(DomainPrivacy, 1, chain.Genesis(), time.Time{}, evB); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("expected ErrInvalid for zero timestamp, got %v", err)
+	}
+
+	// Manually built Entry using ComputeEventHash passes VerifyChain and matches Recorder.Append.
+	rec, err := NewRecorder(chain, nil, 0)
+	if err != nil {
+		t.Fatalf("NewRecorder: %v", err)
+	}
+	recEntry, err := rec.Append(evA, t1)
+	if err != nil {
+		t.Fatalf("Recorder.Append: %v", err)
+	}
+	if recEntry.Hash != hA {
+		t.Fatalf("Recorder.Append hash %s != ComputeEventHash %s", recEntry.Hash, hA)
+	}
+	manualEntry := Entry{Seq: 1, Prev: chain.Genesis(), Recorded: t1, Event: evB, Hash: hB}
+	gotHead, err := VerifyChain(chain, []Entry{manualEntry})
+	if err != nil {
+		t.Fatalf("VerifyChain(manual): %v", err)
+	}
+	if gotHead != hB {
+		t.Fatalf("VerifyChain head %s != expected %s", gotHead, hB)
+	}
+
+	// Tampered entry fails VerifyChain with ErrBrokenChain.
+	bad := manualEntry
+	bad.Hash[0] ^= 0xff
+	if _, err := VerifyChain(chain, []Entry{bad}); !errors.Is(err, ErrBrokenChain) {
+		t.Fatalf("expected ErrBrokenChain on tampered manual entry, got %v", err)
 	}
 }
 

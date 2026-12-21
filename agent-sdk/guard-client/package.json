@@ -1,0 +1,54 @@
+{
+  "name": "@geometer/guard-client",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Zero-dependency TypeScript/ESM client for BYO agents calling geo-guard: credentials.env auto-reload, 202 approval polling, and fail-closed 403/504 errors.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "keywords": [
+    "geometer",
+    "geo-guard",
+    "guard",
+    "agent",
+    "approvals",
+    "payments",
+    "policy"
+  ],
+  "homepage": "https://github.com/GeometerLabs/geometer-sdk/tree/main/agent-sdk/guard-client#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/GeometerLabs/geometer-sdk.git",
+    "directory": "agent-sdk/guard-client"
+  },
+  "bugs": {
+    "url": "https://github.com/GeometerLabs/geometer-sdk/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node scripts/build.ts",
+    "check:dist": "node scripts/check-dist.ts",
+    "prepack": "npm run build",
+    "test": "node --test --test-concurrency=1 test/",
+    "pack": "node scripts/verify-pack.ts",
+    "pack:dry-run": "npm pack --dry-run"
+  },
+  "engines": {
+    "node": ">=22.6.0"
+  }
+}

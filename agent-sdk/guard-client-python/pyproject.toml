@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "geometer-guard-client"
+version = "0.1.0"
+description = "Zero-dependency Python client for BYO agents calling geo-guard: credentials.env auto-reload, 202 approval polling, Geo-Requested-By support, and fail-closed typed exceptions."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.11"
+authors = [{ name = "Naval Tharun" }]
+keywords = ["geometer", "geo-guard", "guard", "agent", "approvals", "payments", "policy"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Typing :: Typed",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/GeometerLabs/geometer-sdk/tree/main/agent-sdk/guard-client-python#readme"
+Repository = "https://github.com/GeometerLabs/geometer-sdk.git"
+Issues = "https://github.com/GeometerLabs/geometer-sdk/issues"
+
+[tool.setuptools.packages.find]
+include = ["geometer_guard_client*"]
