@@ -1,9 +1,22 @@
 {
   "name": "@geometer/contracts",
-  "version": "0.1.0",
-  "private": true,
+  "version": "0.2.0",
+  "license": "Apache-2.0",
   "type": "module",
-  "description": "Geometer contract codecs for TypeScript (generated from contracts/schemas)",
+  "description": "Zero-dependency TypeScript contracts for Geometer: geo/2 protocol codecs and geometer.charter/1 validator and canonical SHA-256 digest.",
+  "homepage": "https://docs.geometer.dev/standard/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/GeometerLabs/geometer-sdk.git",
+    "directory": "typescript"
+  },
+  "bugs": {
+    "url": "https://github.com/GeometerLabs/geometer-sdk/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": ["src", "README.md"],
   "exports": { ".": "./src/index.ts" },
   "scripts": { "test": "node --test test/" },
   "engines": { "node": ">=24" }

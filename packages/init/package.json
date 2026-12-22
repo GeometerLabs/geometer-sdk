@@ -1,8 +1,19 @@
 {
   "name": "@geometer/init",
-  "version": "0.1.0",
-  "description": "Put Geometer in front of the MCP servers your agent uses: finds or installs geo, previews the change, asks, then suggests the next step.",
-  "homepage": "https://geometer.dev/docs/mcp-wrap",
+  "version": "0.2.0",
+  "description": "Connect Geometer MCP (Charter Setup Wizard), scaffold Guard from a Workflow Review bundle, or wrap MCP servers.",
+  "homepage": "https://docs.geometer.dev/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/GeometerLabs/geometer-sdk.git",
+    "directory": "packages/init"
+  },
+  "bugs": {
+    "url": "https://github.com/GeometerLabs/geometer-sdk/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "bin": { "init": "bin/init.js" },
   "files": ["bin", "src", "README.md", "LICENSE"],
