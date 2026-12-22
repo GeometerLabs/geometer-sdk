@@ -6,6 +6,7 @@ import { accessSync, constants, statSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { spawnSync } from "node:child_process";
 import { delimiter, join } from "node:path";
+import { formatInitHelp, runGuardCommand } from "./guard-init.js";
 
 /** Geometer's own release URL; the same one the install guide (docs/user/install.md) uses. */
 export const INSTALL_URL = "https://geometer.dev/install.sh";
@@ -52,14 +53,34 @@ async function readAnswer(question) {
 
 /**
  * Runs the flow and returns the exit code. `io` is for tests: `tty` (whether to ask), `ask(question)`, `out(text)`,
- * `env` and `cwd`.
+ * `err(text)`, `argv`, `env`, and `cwd`.
+ *
+ * When invoked with `guard <subcommand> ...` or `--from <review-bundle-dir>`, routes to the unified
+ * Enterprise Guard CLI without altering the default interactive MCP wrap workflow.
  */
 export async function run(io = {}) {
+  const argv = io.argv ?? [];
   const env = io.env ?? process.env;
   const cwd = io.cwd ?? process.cwd();
   const tty = io.tty ?? mayPrompt(env);
   const ask = io.ask ?? readAnswer;
   const out = io.out ?? ((s) => process.stdout.write(`${s}\n`));
+  const err = io.err ?? ((s) => process.stderr.write(`${s}\n`));
+
+  if (argv.length > 0) {
+    const [first, ...rest] = argv;
+    if (first === "--help" || first === "-h") {
+      out(formatInitHelp());
+      return 0;
+    }
+    if (first === "guard") {
+      return runGuardCommand(rest, { cwd, env, out, err });
+    }
+    if (first === "--from" || argv.includes("--from")) {
+      return runGuardCommand(["init", ...argv], { cwd, env, out, err });
+    }
+  }
+
   const geoEnv = { ...env, PATH: env.PATH ?? "" };
   const sh = (cmd, args, stdio) => spawnSync(cmd, args, { cwd, env: geoEnv, stdio, encoding: "utf8" });
 

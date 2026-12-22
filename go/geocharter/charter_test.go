@@ -1,7 +1,10 @@
 package geocharter
 
 import (
+	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -351,5 +354,148 @@ func TestReconciliationDiscrepancyBlocksG4(t *testing.T) {
 	}
 	if rep.Standing.Outcome != "violation_found" {
 		t.Fatalf("discrepancy should surface violation_found outcome, got %q", rep.Standing.Outcome)
+	}
+}
+
+type charterVectorFile struct {
+	Spec     string `json:"spec"`
+	Positive []struct {
+		ID             string          `json:"id"`
+		Charter        json.RawMessage `json:"charter"`
+		ExpectedDigest string          `json:"expected_digest"`
+	} `json:"positive"`
+	Negative []struct {
+		ID                string          `json:"id"`
+		Charter           json.RawMessage `json:"charter"`
+		ExpectedErrorHint string          `json:"expected_error_hint"`
+	} `json:"negative"`
+}
+
+func loadCharterVectors(t *testing.T) charterVectorFile {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "testdata", "charter-vectors.json"))
+	if err != nil {
+		t.Fatalf("read charter-vectors.json: %v", err)
+	}
+	var vf charterVectorFile
+	if err := json.Unmarshal(raw, &vf); err != nil {
+		t.Fatalf("unmarshal charter-vectors.json: %v", err)
+	}
+	return vf
+}
+
+func TestConformanceVectors(t *testing.T) {
+	vf := loadCharterVectors(t)
+	if len(vf.Positive) < 5 {
+		t.Fatalf("expected at least 5 positive charter vectors, got %d", len(vf.Positive))
+	}
+	if len(vf.Negative) < 8 {
+		t.Fatalf("expected at least 8 negative charter vectors, got %d", len(vf.Negative))
+	}
+
+	for _, vec := range vf.Positive {
+		t.Run("positive/"+vec.ID, func(t *testing.T) {
+			c, err := Parse(vec.Charter)
+			if err != nil {
+				t.Fatalf("Parse(%s) failed: %v", vec.ID, err)
+			}
+			if c.ID != vec.ID {
+				t.Fatalf("expected id %q, got %q", vec.ID, c.ID)
+			}
+			digest, err := c.Digest()
+			if err != nil {
+				t.Fatalf("Digest(%s) failed: %v", vec.ID, err)
+			}
+			if digest != vec.ExpectedDigest {
+				t.Fatalf("%s digest mismatch: got %s, want %s", vec.ID, digest, vec.ExpectedDigest)
+			}
+
+			// Canonical JSON must be a fixed point under re-parsing.
+			canon, err := c.CanonicalJSON()
+			if err != nil {
+				t.Fatalf("CanonicalJSON(%s): %v", vec.ID, err)
+			}
+			reparsed, err := Parse(canon)
+			if err != nil {
+				t.Fatalf("re-parse canonical(%s): %v", vec.ID, err)
+			}
+			redigest, err := reparsed.Digest()
+			if err != nil {
+				t.Fatalf("re-digest(%s): %v", vec.ID, err)
+			}
+			if redigest != vec.ExpectedDigest {
+				t.Fatalf("%s reparsed digest mismatch: got %s, want %s", vec.ID, redigest, vec.ExpectedDigest)
+			}
+		})
+	}
+
+	for _, vec := range vf.Negative {
+		t.Run("negative/"+vec.ID, func(t *testing.T) {
+			if _, err := Parse(vec.Charter); !errors.Is(err, ErrInvalidCharter) {
+				t.Fatalf("expected ErrInvalidCharter for %s (%s), got %v", vec.ID, vec.ExpectedErrorHint, err)
+			}
+		})
+	}
+}
+
+func TestParseRejectsDuplicateKeysNullOptionalsAndMissingModuleEnabled(t *testing.T) {
+	cases := []struct {
+		name string
+		edit func(string) string
+	}{
+		{
+			name: "duplicate JSON key",
+			edit: func(s string) string {
+				return strings.Replace(s, `"target_level": "G4"`, `"target_level": "G1", "target_level": "G4"`, 1)
+			},
+		},
+		{
+			name: "explicit blank optional signing suite",
+			edit: func(s string) string {
+				return strings.Replace(s, `"suite": "ed25519+ml-dsa-65"`, `"suite": ""`, 1)
+			},
+		},
+		{
+			name: "explicit blank optional privacy visibility",
+			edit: func(s string) string {
+				return strings.Replace(s, `"evidence_visibility": "restricted_auditor"`, `"evidence_visibility": ""`, 1)
+			},
+		},
+		{
+			name: "missing required enabled in memory module",
+			edit: func(s string) string {
+				return strings.Replace(s, `"memory": {
+      "enabled": false,`, `"memory": {`, 1)
+			},
+		},
+		{
+			name: "explicit null memory module",
+			edit: func(s string) string {
+				return strings.Replace(s, `"memory": {
+      "enabled": false,
+      "scope": "none",
+      "max_retention_days": 0,
+      "provenance_required": true
+    }`, `"memory": null`, 1)
+			},
+		},
+		{
+			name: "G4 without signing suite",
+			edit: func(s string) string {
+				return strings.Replace(s, `"suite": "ed25519+ml-dsa-65",`, ``, 1)
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			mutated := tc.edit(validRefundCharterJSON)
+			if mutated == validRefundCharterJSON {
+				t.Fatalf("%s: test mutation did not change input JSON", tc.name)
+			}
+			if _, err := Parse([]byte(mutated)); !errors.Is(err, ErrInvalidCharter) {
+				t.Fatalf("%s: expected ErrInvalidCharter, got %v", tc.name, err)
+			}
+		})
 	}
 }

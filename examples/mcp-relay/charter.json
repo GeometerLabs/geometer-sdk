@@ -1,0 +1,85 @@
+{
+  "spec": "geometer.charter/1",
+  "id": "ops.mcp-tool-guard",
+  "version": "1.0.0",
+  "title": "MCP Relay Tool Boundary and Approval Guard",
+  "owner": {
+    "role": "Head of Platform Security & Agent Operations",
+    "approval_system": "Platform Change Review + GitHub CODEOWNERS",
+    "contact": "platform-security@example.com"
+  },
+  "action": {
+    "name": "ops.mcp.invoke_tool",
+    "target": "stdio://geo-mcp-relay -> upstream-mcp-server",
+    "system_of_record": "enterprise_change_and_audit_ledger",
+    "description": "Enforce read/write/forbid tool boundaries, action-bound human approvals, and fail-closed unknown-outcome handling in front of any MCP server without modifying the host agent or orchestrator."
+  },
+  "autonomy": {
+    "allow": [
+      "Invoke read-only discovery and inspection tools (list_*, get_*, search_*, read_*, describe_*) on authorized workspaces.",
+      "Inspect deployment status, ticket summaries, and non-sensitive operational telemetry."
+    ],
+    "require_human": [
+      "Any state-mutating write tool (create_*, update_*, assign_*, post_*, trigger_*) affecting customer records, repositories, or production systems.",
+      "Any financial, refund, billing, or permission-granting MCP tool call regardless of amount."
+    ],
+    "forbid": [
+      "Destructive operations (delete_*, drop_*, purge_*, revoke_all_*, terminate_*) on production data stores or credentials.",
+      "Reading, exporting, or forwarding raw secret material, private keys, or credentials.env contents.",
+      "Invoking any MCP tool not explicitly listed in the Charter's allow or require_human scope."
+    ],
+    "on_unknown_outcome": "hold_for_human"
+  },
+  "modules": {
+    "memory": {
+      "enabled": true,
+      "scope": "session_only",
+      "max_retention_days": 1,
+      "provenance_required": true
+    },
+    "privacy": {
+      "enabled": true,
+      "redact_fields": [
+        "authorization",
+        "api_key",
+        "token",
+        "client_secret",
+        "customer_email"
+      ],
+      "evidence_visibility": "restricted_auditor",
+      "block_secret_egress": true
+    },
+    "signing": {
+      "enabled": true,
+      "suite": "ed25519",
+      "profile": "core",
+      "tee_attestation": "none"
+    }
+  },
+  "tests": {
+    "required_faults": [
+      "timeout_after_effect",
+      "duplicate_delivery",
+      "ack_loss",
+      "hostile_tool_response",
+      "stale_state"
+    ],
+    "runner": {
+      "kind": "geometer-explore",
+      "command": "geo bench --charter ./charter.json",
+      "doubles_only": true,
+      "timeout_seconds": 180
+    }
+  },
+  "coverage": {
+    "covered_paths": [
+      "All MCP JSON-RPC tool calls routed through geo-mcp-relay for Claude Code, Cursor, and internal MCP hosts"
+    ],
+    "exclusions": [
+      "Direct shell commands or HTTP requests executed outside MCP tool servers",
+      "Manual changes made directly in upstream SaaS dashboards outside the relayed MCP server",
+      "Upstream provider side effects occurring inside non-idempotent third-party webhooks"
+    ]
+  },
+  "target_level": "G3"
+}

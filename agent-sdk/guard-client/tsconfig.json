@@ -14,10 +14,12 @@
     "noEmitOnError": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
+    "rewriteRelativeImportExtensions": true,
     "skipLibCheck": true
   },
   "files": [
     "index.ts",
+    "src/temporal.ts",
     "scripts/node-ambient.d.ts"
   ]
 }

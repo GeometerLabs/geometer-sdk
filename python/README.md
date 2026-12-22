@@ -8,7 +8,8 @@ Zero-dependency Python 3.11+ codecs and helpers generated from the Geometer `geo
 - **`geo/1` compatibility migration** (`geometer_contracts/compat.py`): Deterministic migration helpers (`migrate_named`).
 - **Intent identity derivation** (`geometer_contracts/intent.py`): Deterministic `material()` and `intent_id()` derivation for call-bound approvals and at-most-once execution.
 - **SystemAssessment decoding** (`geometer_contracts/assessment.py`): Strict assessment certificate decoding and content-ID verification (`decode_assessment`, `assessment_id`).
-- **Self-contained test fixtures** (`testdata/`): Cross-language `vectors.json`, semantic fixtures, and assessment vectors so tests run standalone without cloning any other repository.
+- **Charter validation & canonical digests** (`geometer_contracts/charter.py`): Strict pure-stdlib `geometer.charter/1` parser, validator, UTF-8 sorted canonical JSON serializer, and `sha256:` digest (`parse_charter`, `validate_charter`, `canonical_charter_json`, `charter_digest`).
+- **Self-contained test fixtures** (`testdata/`): Cross-language `vectors.json`, `charter-vectors.json`, semantic fixtures, and assessment vectors so tests run standalone without cloning any other repository.
 
 ## Quick 60-second example
 

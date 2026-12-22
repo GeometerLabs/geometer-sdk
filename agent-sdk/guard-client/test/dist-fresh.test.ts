@@ -21,10 +21,17 @@ test("build.ts has zero stripTypeScriptTypes fallback and fails cleanly if tsc i
 });
 
 test("checkDist passes on fresh dist/ and fails loudly when dist/index.js, dist/index.d.ts, or dist/index.js.map is stale or missing", () => {
-  // 1. Committed dist/ must match a fresh tsc compilation of index.ts
+  // 1. Committed dist/ must match a fresh tsc compilation of index.ts and src/temporal.ts
   const ok = checkDist();
   assert.equal(ok.ok, true);
-  assert.deepEqual(ok.checked, ["dist/index.js", "dist/index.d.ts", "dist/index.js.map"]);
+  assert.deepEqual(ok.checked, [
+    "dist/index.js",
+    "dist/index.d.ts",
+    "dist/index.js.map",
+    "dist/src/temporal.js",
+    "dist/src/temporal.d.ts",
+    "dist/src/temporal.js.map",
+  ]);
 
   // 2. Stale dist/index.d.ts must fail loudly
   const work = mkdtempSync(join(tmpdir(), "geo-guard-client-stale-"));

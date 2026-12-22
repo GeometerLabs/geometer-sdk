@@ -82,7 +82,14 @@ export function build(options: { outDir?: string; tscBin?: string } = {}): { com
     throw new Error(`TypeScript compilation failed (${tscBin} ${tscArgs.join(" ")}):\n${detail}`);
   }
 
-  const expected = ["index.js", "index.js.map", "index.d.ts"];
+  const expected = [
+    "index.js",
+    "index.js.map",
+    "index.d.ts",
+    "src/temporal.js",
+    "src/temporal.js.map",
+    "src/temporal.d.ts",
+  ];
   for (const f of expected) {
     if (!existsSync(join(outDir, f))) {
       throw new Error(`Expected compiled output ${join(outDir, f)} was not emitted by tsc.`);

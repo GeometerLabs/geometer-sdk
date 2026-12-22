@@ -13,13 +13,13 @@ Licensed under **Apache-2.0** · Zero third-party runtime dependencies in the co
 
 | Directory / File | Purpose | Quick verification |
 | --- | --- | --- |
-| [`go/`](go/README.md) | Self-contained Go module `github.com/GeometerLabs/geometer-sdk/go` (`geocontracts`, `geoadapter`, `geoattest`, `geocharter`, `cmd/example-adapter`). | `cd go && GOWORK=off go test -count=1 ./...` |
-| [`typescript/`](typescript/README.md) | Zero-dependency TypeScript `geo/2` canonical codecs, `intentId`, `SystemAssessment`, and cross-language test vectors. | `cd typescript && node --test test/` |
-| [`python/`](python/README.md) | Zero-dependency Python 3.11+ `geo/2` canonical codecs, `intent_id`, `SystemAssessment`, and cross-language test vectors. | `cd python && python3 -m unittest discover -s tests` |
-| [`packages/init/`](packages/init/README.md) | Zero-dependency `npx @geometer/init` CLI that finds/installs `geo`, previews `geo mcp wrap`, asks before editing, and suggests the next check. | `cd packages/init && node --test test/` |
-| [`agent-sdk/`](agent-sdk/README.md) | Zero-dependency BYO agent clients for `geo-guard` in TypeScript (`@geometer/guard-client`) and Python (`geometer-guard-client`) with `credentials.env` auto-reload and `202` approval polling. | `cd agent-sdk/guard-client-python && python3 -m unittest discover -s tests` |
-| [`openapi-guard/`](openapi-guard/README.md) | OpenAPI 3.x → human-reviewed Geometer Guard limits spec, compiled bundle, approvals inbox, and audit export kit. | `node openapi-guard/openapi-to-spec.ts --help` |
-| [`examples/`](examples/README.md) | 14 multi-framework example agents across Payments, Commerce, Support, Games, and Science—each with real `broken/*.patch` failure modes. | `./scripts/try-broken.sh refund-desk skips-approval` |
+| [`go/`](go/README.md) | Self-contained Go module `github.com/GeometerLabs/geometer-sdk/go` (`geocontracts`, `geoadapter`, `geoattest`, `geocharter`, `geotemporal`, `cmd/example-adapter`). | `cd go && GOWORK=off go test -count=1 ./...` |
+| [`typescript/`](typescript/README.md) | Zero-dependency TypeScript `geo/2` canonical codecs, `intentId`, `SystemAssessment`, `geometer.charter/1`, and cross-language test vectors. | `cd typescript && node --test test/` |
+| [`python/`](python/README.md) | Zero-dependency Python 3.11+ `geo/2` canonical codecs, `intent_id`, `SystemAssessment`, `geometer.charter/1`, and cross-language test vectors. | `cd python && python3 -m unittest discover -s tests` |
+| [`packages/init/`](packages/init/README.md) | Zero-dependency `npx @geometer/init` CLI for MCP wrapping (`geo mcp wrap`), `--from <review-bundle>` Charter import, and `guard` subcommands. | `cd packages/init && node --test test/` |
+| [`agent-sdk/`](agent-sdk/README.md) | Zero-dependency BYO agent clients & thin orchestrator adapters in TypeScript (`@geometer/guard-client` + Temporal adapter) and Python (`geometer-guard-client` + LangGraph/ADK `@guarded_tool`). | `cd agent-sdk/guard-client-python && python3 -m unittest discover -s tests` |
+| [`openapi-guard/`](openapi-guard/README.md) | Unified Enterprise Guard CLI (`cli.ts`: `init --from`, `spec`, `test`, `audit`, `approvals`, `oauth`, `export`, `report`) + OpenAPI 3.x → Guard kit. | `node openapi-guard/cli.ts --help` |
+| [`examples/`](examples/README.md) | 1-Command MCP Relay quickstart ([`examples/mcp-relay/`](examples/mcp-relay/README.md)) plus 14 multi-framework example agents with real `broken/*.patch` failure modes. | `node examples/mcp-relay/verify-quickstart.mjs` |
 | [`specs/`](specs/README.md) | Open, versioned shop discovery specifications: `shop-feed/1`, `shop-check/1`, A2A `agent-card`, and `directory/1`. | Read [`specs/README.md`](specs/README.md) |
 | [`docs/LIMITS.md`](docs/LIMITS.md) | Honest disclosure of what the 14 example agents and current check setup do **not** verify yet. | Read [`docs/LIMITS.md`](docs/LIMITS.md) |
 | [`ide-plugin/`](ide-plugin/README.md) | Geometer plugin for Claude Code (5 skills + 9 MCP tools) to configure templates, tighten limits, run crash tests, and generate monthly reports. | `cd ide-plugin && npm test` |
@@ -136,38 +136,50 @@ cd typescript && node --test test/
 
 ---
 
-### 4. One-Command MCP Setup (`packages/init/` — `npx @geometer/init`)
+### 4. One-Command MCP Relay Quickstart & Conversational Charter Authoring (`packages/init/`, `examples/mcp-relay/`)
 
-Put Geometer in front of the MCP servers your agent already uses without editing config files blindly:
+Put Geometer (`geo-mcp-relay`) in front of any MCP server for **Claude Code**, **Cursor**, or internal enterprise agents with zero orchestrator changes:
 
 ```sh
 npx @geometer/init
 ```
 
-`@geometer/init` locates or offers to install `geo`, previews `geo mcp wrap` per server, asks before writing changes, and works non-interactively in CI by printing commands instead of mutating state. Run its standalone test suite:
+`geo mcp serve` also exposes conversational Charter authoring MCP tools (`charter_template`, `charter_validate`, `charter_write`) so developers in Claude Code / Cursor can draft and validate their `geometer.charter/1` file conversationally before running `geo bench` or `geo-mcp-relay`. See the 2-minute drop-in guide in [`examples/mcp-relay/README.md`](examples/mcp-relay/README.md) and verify it offline:
 
 ```sh
-cd packages/init && node --test test/
+node examples/mcp-relay/verify-quickstart.mjs
 ```
 
 ---
 
-### 5. OpenAPI → Guard Limits (`openapi-guard/`)
+### 5. Unified Enterprise Guard CLI (`openapi-guard/cli.ts` & `npx @geometer/init guard`)
 
-Turn any OpenAPI 3.x JSON specification into a human-reviewed Guard limits draft, accept template, compiled bundle, and sidecar config:
+One self-documented CLI wraps the full enterprise Guard workflow (importing a Workflow Review handoff bundle, drafting/compiling OpenAPI specs, crash-testing, auditing, running approvals, refreshing OAuth tokens, exporting records, and building monthly reports):
 
 ```sh
-node openapi-guard/openapi-to-spec.ts draft \
-  openapi-guard/examples/refunds-api/refunds-api.openapi.json \
-  --out /tmp/work/draft.json \
-  --tool refunds
-```
+# Import a Workflow Review bundle (charter.json or charter.yaml, optional manifest.json/scenarios/faults)
+node openapi-guard/cli.ts init --from ./review-bundle --out ./.geometer-guard
+# (or via @geometer/init: npx @geometer/init --from ./review-bundle)
 
-Then copy `/tmp/work/accept.template.json` → `/tmp/work/accept.json`, review each flagged consequential route, and run `build` (see [`openapi-guard/README.md`](openapi-guard/README.md)).
+# Unified subcommands: spec | test | audit | approvals | oauth | export | report
+node openapi-guard/cli.ts spec draft openapi-guard/examples/refunds-api/refunds-api.openapi.json \
+  --out /tmp/work/draft.json --tool refunds
+node openapi-guard/cli.ts --help
+```
 
 ---
 
-### 6. Try the 14 Interactive Example Agents & `broken/*.patch` Demos
+### 6. Thin Orchestrator Adapters — Temporal (Go & TS) and LangGraph / Google ADK (Python)
+
+Zero external orchestrator dependencies; all adapters enforce action-bound SHA-256 payload hashing and fail-closed `403 Blocked` / `unknown` semantics (never blind-retrying uncertain outcomes):
+
+- **Temporal (Go — [`go/geotemporal/`](go/geotemporal/temporal.go))**: Pure-stdlib `GuardClient.Check`, `GuardActivity`, `AwaitApprovalSignal`, `Interceptor`, and non-retryable `*BlockedError` / `*HeldActionError` / `*UnknownOutcomeError` with `SignalName = "geometer.approval." + approvalID` and constant-time payload-hash verification.
+- **Temporal (TypeScript — [`agent-sdk/guard-client/src/temporal.ts`](agent-sdk/guard-client/src/temporal.ts))**: `createTemporalGuardInterceptor`, `awaitApprovalSignal`, `computeActionPayloadHash`, and non-retryable `GuardBlockedError` / `GuardHeldError` / `GuardUnknownError` re-exported from `@geometer/guard-client`.
+- **LangGraph / Google ADK (Python — [`agent-sdk/guard-client-python/geometer_guard_client/orchestrators.py`](agent-sdk/guard-client-python/geometer_guard_client/orchestrators.py))**: `GuardedToolWrapper` and `@guarded_tool(...)` supporting LangGraph `interrupt_fn=langgraph.types.interrupt`, Google ADK signature introspection, `ApprovalRequiredInterrupt`, action-bound resume verification, and fail-closed `GuardBlockedError` / `GuardUnknownError`.
+
+---
+
+### 7. Try the 14 Interactive Example Agents & `broken/*.patch` Demos
 
 Every example under [`examples/`](examples/README.md) is a small, runnable agent (Payments, Commerce, Support, Games, Science) paired with one-line realistic bugs in `broken/*.patch` (such as skipping human approval, blindly retrying after a lost reply, or double-paying a claim). See [`docs/LIMITS.md`](docs/LIMITS.md) for the exact scope of what these examples do and do not verify.
 

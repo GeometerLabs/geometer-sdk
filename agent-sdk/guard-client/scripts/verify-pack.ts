@@ -26,6 +26,9 @@ const EXPECTED_FILES = [
   "package/dist/index.d.ts",
   "package/dist/index.js",
   "package/dist/index.js.map",
+  "package/dist/src/temporal.d.ts",
+  "package/dist/src/temporal.js",
+  "package/dist/src/temporal.js.map",
   "package/package.json",
 ];
 
@@ -41,6 +44,14 @@ const REQUIRED_EXPORTS = [
   "GuardApprovalExpiredError",
   "GuardAuthError",
   "GuardConflictError",
+  "createTemporalGuardInterceptor",
+  "awaitApprovalSignal",
+  "computeActionPayloadHash",
+  "approvalSignalName",
+  "createMemorySignalChannel",
+  "GuardBlockedError",
+  "GuardHeldError",
+  "GuardUnknownError",
 ];
 
 export interface PackVerification {

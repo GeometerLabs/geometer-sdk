@@ -12,6 +12,7 @@ Zero-dependency TypeScript/ESM client for BYO agents calling `geo-guard`.
   - `GuardOutcomeUnknownError` on HTTP `504` / `guard-outcome: unknown` or unknown-outcome `202` holds (`approval: null`) — never blindly retried.
   - `GuardApprovalExpiredError` when `expires_at_ms` is reached without a decision.
   - `GuardConflictError` on HTTP `409` and `GuardAuthError` on HTTP `401`.
+- **Thin Temporal adapter (`src/temporal.ts`)**: `createTemporalGuardInterceptor`, `awaitApprovalSignal`, `computeActionPayloadHash`, and non-retryable `GuardBlockedError` / `GuardHeldError` / `GuardUnknownError` with action-bound SHA-256 verification and zero Temporal SDK dependency lock-in.
 
 ## Quick example
 

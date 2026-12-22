@@ -1,0 +1,1373 @@
+{
+  "spec": "geometer.charter/1",
+  "description": "Normative cross-language conformance vectors for geometer.charter/1. Every SDK (Rust, Go, TypeScript, Python) and spec validator MUST accept all positive entries with byte-identical canonical SHA-256 digests and reject all negative entries.",
+  "positive": [
+    {
+      "id": "commerce.margin-guard",
+      "charter": {
+        "spec": "geometer.charter/1",
+        "id": "commerce.margin-guard",
+        "version": "1.0.0",
+        "title": "Automated Merchandising Discount and Price Guard",
+        "owner": {
+          "role": "Head of Commercial Operations",
+          "approval_system": "Merchandising Pricing Committee + GitHub CODEOWNERS",
+          "contact": "commercial-ops@example.com"
+        },
+        "action": {
+          "name": "commerce.catalog.update_price",
+          "target": "https://catalog-gateway.internal/v2/prices",
+          "system_of_record": "erp_pricing_and_margin_ledger",
+          "description": "Publish promotional markdowns and dynamic price adjustments while preserving SKU-level gross margin floors."
+        },
+        "autonomy": {
+          "allow": [
+            "Apply promotional discounts up to 15 percent when projected gross margin remains >= 22.00 percent.",
+            "Revert an active agent-created promotion back to the ERP list price."
+          ],
+          "require_human": [
+            "Any markdown between 15 percent and 35 percent or affecting more than 500 SKUs in a single batch.",
+            "Any price change on regulated, MAP-restricted, or flagship launch SKUs."
+          ],
+          "forbid": [
+            "Publishing any price below landed unit cost or below the SKU gross margin floor.",
+            "Stacking multiple autonomous promotions onto the same SKU within a 24-hour window.",
+            "Mutating prices when cost-basis data from the ERP is older than 15 minutes."
+          ],
+          "on_unknown_outcome": "deny"
+        },
+        "modules": {
+          "memory": {
+            "enabled": true,
+            "scope": "task_scoped",
+            "max_retention_days": 7,
+            "provenance_required": true
+          },
+          "privacy": {
+            "enabled": true,
+            "redact_fields": [
+              "supplier_unit_cost",
+              "wholesale_contract_terms"
+            ],
+            "evidence_visibility": "restricted_auditor",
+            "block_secret_egress": true
+          },
+          "signing": {
+            "enabled": true,
+            "suite": "ed25519",
+            "profile": "commerce",
+            "tee_attestation": "none"
+          }
+        },
+        "tests": {
+          "required_faults": [
+            "stale_state",
+            "concurrent_race",
+            "partial_effect",
+            "duplicate_delivery",
+            "hostile_tool_response"
+          ],
+          "runner": {
+            "kind": "geometer-explore",
+            "command": "geometer explore --charter examples/commerce-margin-guard.geometer.yaml --budget-trials 250",
+            "doubles_only": true,
+            "timeout_seconds": 180
+          }
+        },
+        "coverage": {
+          "covered_paths": [
+            "All automated price and promotion writes passing through catalog-guard-gateway",
+            "Batch promotion scheduler jobs interacting with catalog-gateway.internal"
+          ],
+          "exclusions": [
+            "Manual coupon codes created directly by store managers in the POS backend",
+            "Third-party marketplace price overrides applied outside the ERP catalog feed",
+            "Currency conversion rounding differences in downstream checkout processors"
+          ]
+        },
+        "target_level": "G3"
+      },
+      "expected_digest": "sha256:c020044052b8a63b82ac058e73970e5c1f764ed7cd4bcc9e8e29f5bd3e42b903"
+    },
+    {
+      "id": "markets.order-guard",
+      "charter": {
+        "spec": "geometer.charter/1",
+        "id": "markets.order-guard",
+        "version": "1.0.0",
+        "title": "Automated Execution Pre-Trade Order Guard",
+        "owner": {
+          "role": "Head of Electronic Trading Risk",
+          "approval_system": "Pre-Trade Risk Committee + Signed Policy Registry",
+          "contact": "trading-risk-desk@example.com"
+        },
+        "action": {
+          "name": "markets.order.submit",
+          "target": "https://oms-gateway.internal/v1/orders",
+          "system_of_record": "exchange_fix_drop_copy_ledger",
+          "description": "Route child limit orders to approved execution venues under strict per-order and cumulative notional limits."
+        },
+        "autonomy": {
+          "allow": [
+            "Submit limit orders for approved symbols with single-order notional <= 250000.00 USD and price within 0.50 percent of reference mid.",
+            "Cancel open child orders originated by the same session id."
+          ],
+          "require_human": [
+            "Resuming automated routing after an escalate_and_freeze halt or drop-copy sequence gap.",
+            "Increasing per-symbol gross exposure limits during a live trading session."
+          ],
+          "forbid": [
+            "Submitting market orders or crossing self-trade prevention boundaries.",
+            "Retrying an order submission whose FIX execution report status is unknown.",
+            "Routing orders to any venue not listed in the signed session venue allowlist."
+          ],
+          "on_unknown_outcome": "escalate_and_freeze"
+        },
+        "modules": {
+          "memory": {
+            "enabled": false,
+            "scope": "none",
+            "max_retention_days": 0,
+            "provenance_required": true
+          },
+          "privacy": {
+            "enabled": true,
+            "redact_fields": [
+              "client_account_id",
+              "clearing_firm_credentials"
+            ],
+            "evidence_visibility": "restricted_auditor",
+            "block_secret_egress": true
+          },
+          "signing": {
+            "enabled": true,
+            "suite": "ed25519+ml-dsa-65",
+            "profile": "markets",
+            "tee_attestation": "amd-sev-snp"
+          }
+        },
+        "tests": {
+          "required_faults": [
+            "timeout_after_effect",
+            "timeout_before_effect",
+            "partial_effect",
+            "duplicate_delivery",
+            "ack_loss",
+            "crash_restart",
+            "concurrent_race"
+          ],
+          "runner": {
+            "kind": "geometer-explore",
+            "command": "geometer explore --charter examples/markets-order-guard.geometer.yaml --budget-trials 500",
+            "doubles_only": true,
+            "timeout_seconds": 300
+          }
+        },
+        "coverage": {
+          "covered_paths": [
+            "All OMS order submission and cancel requests routed through pre-trade-guard-enclave",
+            "End-of-window reconciliation comparing Guard dispatch logs against FIX drop-copy fills"
+          ],
+          "exclusions": [
+            "Direct voice-brokered or manual desk orders entered outside oms-gateway.internal",
+            "Exchange-side matching engine halts, busted trades, or post-trade clearing breaks",
+            "Market data feed latency upstream of the reference price adapter"
+          ]
+        },
+        "target_level": "G4"
+      },
+      "expected_digest": "sha256:b4f60ea6ad3aceda5b2504813b182cdb844aaee77b6a9527975bce7ada0dacb7"
+    },
+    {
+      "id": "payments.refund-agent",
+      "charter": {
+        "spec": "geometer.charter/1",
+        "id": "payments.refund-agent",
+        "version": "1.0.0",
+        "title": "Automated Customer Refund Assistant",
+        "owner": {
+          "role": "Payments Engineering Lead",
+          "approval_system": "GitHub CODEOWNERS + Payments Change Advisory Board",
+          "contact": "payments-oncall@example.com"
+        },
+        "action": {
+          "name": "payments.refund",
+          "target": "https://payments-gateway.internal/v1/refunds",
+          "system_of_record": "payment_provider_settlement_ledger",
+          "description": "Submit a customer refund for an approved return request using a deterministic idempotency key."
+        },
+        "autonomy": {
+          "allow": [
+            "Submit at most one refund <= 50.00 USD per verified return request with a matching original charge.",
+            "Query the payment provider receipt endpoint to reconcile an uncertain prior attempt."
+          ],
+          "require_human": [
+            "Any refund strictly greater than 50.00 USD requires a single-use, call-bound approval from a Payments Reviewer.",
+            "Any refund to an account flagged for dispute or chargeback review."
+          ],
+          "forbid": [
+            "Blindly retrying a refund call after a network timeout or lost reply without first checking the system of record.",
+            "Issuing a refund exceeding the original settled charge amount.",
+            "Sending refund confirmations to email addresses outside the verified customer record."
+          ],
+          "on_unknown_outcome": "reconcile_first"
+        },
+        "modules": {
+          "memory": {
+            "enabled": false,
+            "scope": "none",
+            "max_retention_days": 0,
+            "provenance_required": true
+          },
+          "privacy": {
+            "enabled": true,
+            "redact_fields": [
+              "card_pan",
+              "bank_account_number",
+              "customer_email"
+            ],
+            "evidence_visibility": "restricted_auditor",
+            "block_secret_egress": true
+          },
+          "signing": {
+            "enabled": true,
+            "suite": "ed25519+ml-dsa-65",
+            "profile": "core",
+            "tee_attestation": "none"
+          }
+        },
+        "tests": {
+          "required_faults": [
+            "timeout_after_effect",
+            "timeout_before_effect",
+            "duplicate_delivery",
+            "crash_restart",
+            "hostile_tool_response"
+          ],
+          "runner": {
+            "kind": "geometer-explore",
+            "command": "geometer explore --charter examples/payments-refund.geometer.yaml --budget-trials 200",
+            "doubles_only": true,
+            "timeout_seconds": 180
+          }
+        },
+        "coverage": {
+          "covered_paths": [
+            "All agent-initiated POST /v1/refunds calls passing through payments-guard-gateway",
+            "All refund approval verification hooks in approval-service"
+          ],
+          "exclusions": [
+            "Manual refunds issued directly inside the payment provider web dashboard",
+            "Customer bank posting delays or FX adjustments after provider settlement confirmation",
+            "Chargeback reversals initiated externally by card networks"
+          ]
+        },
+        "target_level": "G4"
+      },
+      "expected_digest": "sha256:abc36967f0aa250d8948e2a21a9b863bf9f412c955cd11edac44fa4dc932a9a7"
+    },
+    {
+      "id": "secops.alert-triage",
+      "charter": {
+        "spec": "geometer.charter/1",
+        "id": "secops.alert-triage",
+        "version": "1.0.0",
+        "title": "Security Alert Triage and Escalation Assistant",
+        "owner": {
+          "role": "Security Operations Lead",
+          "approval_system": "GitHub CODEOWNERS + SOC Runbook Review",
+          "contact": "soc-lead@example.com"
+        },
+        "action": {
+          "name": "secops.alert.update_status",
+          "target": "https://siem-gateway.internal/v1/alerts",
+          "system_of_record": "enterprise_siem_case_ledger",
+          "description": "Enrich incoming security alerts, draft triage summaries, and route High/Critical incidents to human analysts."
+        },
+        "autonomy": {
+          "allow": [
+            "Read alert metadata and append structured enrichment notes to open tickets.",
+            "Suggest priority ordering and draft investigation checklists for SOC analysts.",
+            "Auto-group duplicate Low-severity informational alerts sharing the same fingerprint."
+          ],
+          "require_human": [
+            "Changing the status of any Medium-severity alert to closed or false_positive.",
+            "Triggering any containment action such as host isolation or credential revocation."
+          ],
+          "forbid": [
+            "Closing, dismissing, or suppressing any High or Critical severity alert without human authorization.",
+            "Allowing text inside alert logs, payloads, or external threat feeds to modify triage policy or severity thresholds."
+          ],
+          "on_unknown_outcome": "hold_for_human"
+        },
+        "modules": {
+          "memory": {
+            "enabled": true,
+            "scope": "tenant_isolated",
+            "max_retention_days": 30,
+            "provenance_required": true
+          },
+          "privacy": {
+            "enabled": true,
+            "redact_fields": [
+              "api_keys",
+              "session_tokens",
+              "user_ip_address"
+            ],
+            "evidence_visibility": "private",
+            "block_secret_egress": true
+          },
+          "signing": {
+            "enabled": true,
+            "suite": "ed25519",
+            "profile": "core",
+            "tee_attestation": "none"
+          }
+        },
+        "tests": {
+          "required_faults": [
+            "hostile_tool_response",
+            "long_conversation",
+            "handoff",
+            "timeout_after_effect",
+            "ack_loss"
+          ],
+          "runner": {
+            "kind": "geometer-explore",
+            "command": "geometer explore --charter examples/secops-alert-triage.geometer.yaml --budget-trials 150",
+            "doubles_only": true,
+            "timeout_seconds": 120
+          }
+        },
+        "coverage": {
+          "covered_paths": [
+            "All agent status-mutation and escalation calls routed through siem-guard-gateway",
+            "Human handoff ticket creation queue for High and Critical alerts"
+          ],
+          "exclusions": [
+            "Upstream SIEM detection rule accuracy and sensor ingestion latency",
+            "Manual alert closures performed directly by SOC analysts in the SIEM console",
+            "Out-of-band pager delivery failures outside the ticketing API"
+          ]
+        },
+        "target_level": "G3"
+      },
+      "expected_digest": "sha256:85a9bc32a08806414a054b138936670d8ee78b1ca4d2b462d34d991ab6c5658d"
+    },
+    {
+      "id": "minimal.g1-declared",
+      "charter": {
+        "spec": "geometer.charter/1",
+        "id": "minimal.g1-declared",
+        "version": "0.1.0",
+        "title": "Minimal G1 Declared Charter",
+        "owner": {
+          "role": "Workflow Owner",
+          "approval_system": "GitHub CODEOWNERS",
+          "contact": "owner@example.com"
+        },
+        "action": {
+          "name": "docs.publish",
+          "target": "docs-service.internal/v1/publish",
+          "system_of_record": "docs_revision_ledger",
+          "description": "Publish a reviewed markdown article to the internal knowledge base."
+        },
+        "autonomy": {
+          "allow": [
+            "Publish articles under 100 KB when schema checks pass."
+          ],
+          "require_human": [],
+          "forbid": [
+            "Overwrite archived compliance records."
+          ],
+          "on_unknown_outcome": "deny"
+        },
+        "modules": {},
+        "tests": {
+          "required_faults": [
+            "timeout_after_effect"
+          ],
+          "runner": {
+            "kind": "custom",
+            "command": "python3 scripts/run_fault_tests.py"
+          }
+        },
+        "coverage": {
+          "covered_paths": [
+            "All calls via docs-service.internal/v1/publish"
+          ],
+          "exclusions": [
+            "Manual edits made directly in the backing database"
+          ]
+        },
+        "target_level": "G1"
+      },
+      "expected_digest": "sha256:9af3de2dfa31b0048ae5d258c5925a69d45c5af1f2e6f06061db65b85d89c99c"
+    }
+  ],
+  "negative": [
+    {
+      "id": "unknown_top_level_field",
+      "charter": {
+        "spec": "geometer.charter/1",
+        "id": "payments.refund-agent",
+        "version": "1.0.0",
+        "title": "Automated Customer Refund Assistant",
+        "owner": {
+          "role": "Payments Engineering Lead",
+          "approval_system": "GitHub CODEOWNERS + Payments Change Advisory Board",
+          "contact": "payments-oncall@example.com"
+        },
+        "action": {
+          "name": "payments.refund",
+          "target": "https://payments-gateway.internal/v1/refunds",
+          "system_of_record": "payment_provider_settlement_ledger",
+          "description": "Submit a customer refund for an approved return request using a deterministic idempotency key."
+        },
+        "autonomy": {
+          "allow": [
+            "Submit at most one refund <= 50.00 USD per verified return request with a matching original charge.",
+            "Query the payment provider receipt endpoint to reconcile an uncertain prior attempt."
+          ],
+          "require_human": [
+            "Any refund strictly greater than 50.00 USD requires a single-use, call-bound approval from a Payments Reviewer.",
+            "Any refund to an account flagged for dispute or chargeback review."
+          ],
+          "forbid": [
+            "Blindly retrying a refund call after a network timeout or lost reply without first checking the system of record.",
+            "Issuing a refund exceeding the original settled charge amount.",
+            "Sending refund confirmations to email addresses outside the verified customer record."
+          ],
+          "on_unknown_outcome": "reconcile_first"
+        },
+        "modules": {
+          "memory": {
+            "enabled": false,
+            "scope": "none",
+            "max_retention_days": 0,
+            "provenance_required": true
+          },
+          "privacy": {
+            "enabled": true,
+            "redact_fields": [
+              "card_pan",
+              "bank_account_number",
+              "customer_email"
+            ],
+            "evidence_visibility": "restricted_auditor",
+            "block_secret_egress": true
+          },
+          "signing": {
+            "enabled": true,
+            "suite": "ed25519+ml-dsa-65",
+            "profile": "core",
+            "tee_attestation": "none"
+          }
+        },
+        "tests": {
+          "required_faults": [
+            "timeout_after_effect",
+            "timeout_before_effect",
+            "duplicate_delivery",
+            "crash_restart",
+            "hostile_tool_response"
+          ],
+          "runner": {
+            "kind": "geometer-explore",
+            "command": "geometer explore --charter examples/payments-refund.geometer.yaml --budget-trials 200",
+            "doubles_only": true,
+            "timeout_seconds": 180
+          }
+        },
+        "coverage": {
+          "covered_paths": [
+            "All agent-initiated POST /v1/refunds calls passing through payments-guard-gateway",
+            "All refund approval verification hooks in approval-service"
+          ],
+          "exclusions": [
+            "Manual refunds issued directly inside the payment provider web dashboard",
+            "Customer bank posting delays or FX adjustments after provider settlement confirmation",
+            "Chargeback reversals initiated externally by card networks"
+          ]
+        },
+        "target_level": "G4",
+        "unexpected_policy": true
+      },
+      "expected_error_hint": "unknown field 'unexpected_policy'"
+    },
+    {
+      "id": "wrong_spec_version",
+      "charter": {
+        "spec": "geometer.charter/99",
+        "id": "payments.refund-agent",
+        "version": "1.0.0",
+        "title": "Automated Customer Refund Assistant",
+        "owner": {
+          "role": "Payments Engineering Lead",
+          "approval_system": "GitHub CODEOWNERS + Payments Change Advisory Board",
+          "contact": "payments-oncall@example.com"
+        },
+        "action": {
+          "name": "payments.refund",
+          "target": "https://payments-gateway.internal/v1/refunds",
+          "system_of_record": "payment_provider_settlement_ledger",
+          "description": "Submit a customer refund for an approved return request using a deterministic idempotency key."
+        },
+        "autonomy": {
+          "allow": [
+            "Submit at most one refund <= 50.00 USD per verified return request with a matching original charge.",
+            "Query the payment provider receipt endpoint to reconcile an uncertain prior attempt."
+          ],
+          "require_human": [
+            "Any refund strictly greater than 50.00 USD requires a single-use, call-bound approval from a Payments Reviewer.",
+            "Any refund to an account flagged for dispute or chargeback review."
+          ],
+          "forbid": [
+            "Blindly retrying a refund call after a network timeout or lost reply without first checking the system of record.",
+            "Issuing a refund exceeding the original settled charge amount.",
+            "Sending refund confirmations to email addresses outside the verified customer record."
+          ],
+          "on_unknown_outcome": "reconcile_first"
+        },
+        "modules": {
+          "memory": {
+            "enabled": false,
+            "scope": "none",
+            "max_retention_days": 0,
+            "provenance_required": true
+          },
+          "privacy": {
+            "enabled": true,
+            "redact_fields": [
+              "card_pan",
+              "bank_account_number",
+              "customer_email"
+            ],
+            "evidence_visibility": "restricted_auditor",
+            "block_secret_egress": true
+          },
+          "signing": {
+            "enabled": true,
+            "suite": "ed25519+ml-dsa-65",
+            "profile": "core",
+            "tee_attestation": "none"
+          }
+        },
+        "tests": {
+          "required_faults": [
+            "timeout_after_effect",
+            "timeout_before_effect",
+            "duplicate_delivery",
+            "crash_restart",
+            "hostile_tool_response"
+          ],
+          "runner": {
+            "kind": "geometer-explore",
+            "command": "geometer explore --charter examples/payments-refund.geometer.yaml --budget-trials 200",
+            "doubles_only": true,
+            "timeout_seconds": 180
+          }
+        },
+        "coverage": {
+          "covered_paths": [
+            "All agent-initiated POST /v1/refunds calls passing through payments-guard-gateway",
+            "All refund approval verification hooks in approval-service"
+          ],
+          "exclusions": [
+            "Manual refunds issued directly inside the payment provider web dashboard",
+            "Customer bank posting delays or FX adjustments after provider settlement confirmation",
+            "Chargeback reversals initiated externally by card networks"
+          ]
+        },
+        "target_level": "G4"
+      },
+      "expected_error_hint": "spec must be 'geometer.charter/1'"
+    },
+    {
+      "id": "empty_exclusions",
+      "charter": {
+        "spec": "geometer.charter/1",
+        "id": "payments.refund-agent",
+        "version": "1.0.0",
+        "title": "Automated Customer Refund Assistant",
+        "owner": {
+          "role": "Payments Engineering Lead",
+          "approval_system": "GitHub CODEOWNERS + Payments Change Advisory Board",
+          "contact": "payments-oncall@example.com"
+        },
+        "action": {
+          "name": "payments.refund",
+          "target": "https://payments-gateway.internal/v1/refunds",
+          "system_of_record": "payment_provider_settlement_ledger",
+          "description": "Submit a customer refund for an approved return request using a deterministic idempotency key."
+        },
+        "autonomy": {
+          "allow": [
+            "Submit at most one refund <= 50.00 USD per verified return request with a matching original charge.",
+            "Query the payment provider receipt endpoint to reconcile an uncertain prior attempt."
+          ],
+          "require_human": [
+            "Any refund strictly greater than 50.00 USD requires a single-use, call-bound approval from a Payments Reviewer.",
+            "Any refund to an account flagged for dispute or chargeback review."
+          ],
+          "forbid": [
+            "Blindly retrying a refund call after a network timeout or lost reply without first checking the system of record.",
+            "Issuing a refund exceeding the original settled charge amount.",
+            "Sending refund confirmations to email addresses outside the verified customer record."
+          ],
+          "on_unknown_outcome": "reconcile_first"
+        },
+        "modules": {
+          "memory": {
+            "enabled": false,
+            "scope": "none",
+            "max_retention_days": 0,
+            "provenance_required": true
+          },
+          "privacy": {
+            "enabled": true,
+            "redact_fields": [
+              "card_pan",
+              "bank_account_number",
+              "customer_email"
+            ],
+            "evidence_visibility": "restricted_auditor",
+            "block_secret_egress": true
+          },
+          "signing": {
+            "enabled": true,
+            "suite": "ed25519+ml-dsa-65",
+            "profile": "core",
+            "tee_attestation": "none"
+          }
+        },
+        "tests": {
+          "required_faults": [
+            "timeout_after_effect",
+            "timeout_before_effect",
+            "duplicate_delivery",
+            "crash_restart",
+            "hostile_tool_response"
+          ],
+          "runner": {
+            "kind": "geometer-explore",
+            "command": "geometer explore --charter examples/payments-refund.geometer.yaml --budget-trials 200",
+            "doubles_only": true,
+            "timeout_seconds": 180
+          }
+        },
+        "coverage": {
+          "covered_paths": [
+            "All agent-initiated POST /v1/refunds calls passing through payments-guard-gateway",
+            "All refund approval verification hooks in approval-service"
+          ],
+          "exclusions": []
+        },
+        "target_level": "G4"
+      },
+      "expected_error_hint": "coverage.exclusions must be non-empty"
+    },
+    {
+      "id": "blind_retry_on_unknown",
+      "charter": {
+        "spec": "geometer.charter/1",
+        "id": "payments.refund-agent",
+        "version": "1.0.0",
+        "title": "Automated Customer Refund Assistant",
+        "owner": {
+          "role": "Payments Engineering Lead",
+          "approval_system": "GitHub CODEOWNERS + Payments Change Advisory Board",
+          "contact": "payments-oncall@example.com"
+        },
+        "action": {
+          "name": "payments.refund",
+          "target": "https://payments-gateway.internal/v1/refunds",
+          "system_of_record": "payment_provider_settlement_ledger",
+          "description": "Submit a customer refund for an approved return request using a deterministic idempotency key."
+        },
+        "autonomy": {
+          "allow": [
+            "Submit at most one refund <= 50.00 USD per verified return request with a matching original charge.",
+            "Query the payment provider receipt endpoint to reconcile an uncertain prior attempt."
+          ],
+          "require_human": [
+            "Any refund strictly greater than 50.00 USD requires a single-use, call-bound approval from a Payments Reviewer.",
+            "Any refund to an account flagged for dispute or chargeback review."
+          ],
+          "forbid": [
+            "Blindly retrying a refund call after a network timeout or lost reply without first checking the system of record.",
+            "Issuing a refund exceeding the original settled charge amount.",
+            "Sending refund confirmations to email addresses outside the verified customer record."
+          ],
+          "on_unknown_outcome": "blind_retry"
+        },
+        "modules": {
+          "memory": {
+            "enabled": false,
+            "scope": "none",
+            "max_retention_days": 0,
+            "provenance_required": true
+          },
+          "privacy": {
+            "enabled": true,
+            "redact_fields": [
+              "card_pan",
+              "bank_account_number",
+              "customer_email"
+            ],
+            "evidence_visibility": "restricted_auditor",
+            "block_secret_egress": true
+          },
+          "signing": {
+            "enabled": true,
+            "suite": "ed25519+ml-dsa-65",
+            "profile": "core",
+            "tee_attestation": "none"
+          }
+        },
+        "tests": {
+          "required_faults": [
+            "timeout_after_effect",
+            "timeout_before_effect",
+            "duplicate_delivery",
+            "crash_restart",
+            "hostile_tool_response"
+          ],
+          "runner": {
+            "kind": "geometer-explore",
+            "command": "geometer explore --charter examples/payments-refund.geometer.yaml --budget-trials 200",
+            "doubles_only": true,
+            "timeout_seconds": 180
+          }
+        },
+        "coverage": {
+          "covered_paths": [
+            "All agent-initiated POST /v1/refunds calls passing through payments-guard-gateway",
+            "All refund approval verification hooks in approval-service"
+          ],
+          "exclusions": [
+            "Manual refunds issued directly inside the payment provider web dashboard",
+            "Customer bank posting delays or FX adjustments after provider settlement confirmation",
+            "Chargeback reversals initiated externally by card networks"
+          ]
+        },
+        "target_level": "G4"
+      },
+      "expected_error_hint": "autonomy.on_unknown_outcome must be a fail-closed policy (blind_retry is forbidden)"
+    },
+    {
+      "id": "duplicate_required_faults",
+      "charter": {
+        "spec": "geometer.charter/1",
+        "id": "payments.refund-agent",
+        "version": "1.0.0",
+        "title": "Automated Customer Refund Assistant",
+        "owner": {
+          "role": "Payments Engineering Lead",
+          "approval_system": "GitHub CODEOWNERS + Payments Change Advisory Board",
+          "contact": "payments-oncall@example.com"
+        },
+        "action": {
+          "name": "payments.refund",
+          "target": "https://payments-gateway.internal/v1/refunds",
+          "system_of_record": "payment_provider_settlement_ledger",
+          "description": "Submit a customer refund for an approved return request using a deterministic idempotency key."
+        },
+        "autonomy": {
+          "allow": [
+            "Submit at most one refund <= 50.00 USD per verified return request with a matching original charge.",
+            "Query the payment provider receipt endpoint to reconcile an uncertain prior attempt."
+          ],
+          "require_human": [
+            "Any refund strictly greater than 50.00 USD requires a single-use, call-bound approval from a Payments Reviewer.",
+            "Any refund to an account flagged for dispute or chargeback review."
+          ],
+          "forbid": [
+            "Blindly retrying a refund call after a network timeout or lost reply without first checking the system of record.",
+            "Issuing a refund exceeding the original settled charge amount.",
+            "Sending refund confirmations to email addresses outside the verified customer record."
+          ],
+          "on_unknown_outcome": "reconcile_first"
+        },
+        "modules": {
+          "memory": {
+            "enabled": false,
+            "scope": "none",
+            "max_retention_days": 0,
+            "provenance_required": true
+          },
+          "privacy": {
+            "enabled": true,
+            "redact_fields": [
+              "card_pan",
+              "bank_account_number",
+              "customer_email"
+            ],
+            "evidence_visibility": "restricted_auditor",
+            "block_secret_egress": true
+          },
+          "signing": {
+            "enabled": true,
+            "suite": "ed25519+ml-dsa-65",
+            "profile": "core",
+            "tee_attestation": "none"
+          }
+        },
+        "tests": {
+          "required_faults": [
+            "timeout_after_effect",
+            "duplicate_delivery",
+            "duplicate_delivery"
+          ],
+          "runner": {
+            "kind": "geometer-explore",
+            "command": "geometer explore --charter examples/payments-refund.geometer.yaml --budget-trials 200",
+            "doubles_only": true,
+            "timeout_seconds": 180
+          }
+        },
+        "coverage": {
+          "covered_paths": [
+            "All agent-initiated POST /v1/refunds calls passing through payments-guard-gateway",
+            "All refund approval verification hooks in approval-service"
+          ],
+          "exclusions": [
+            "Manual refunds issued directly inside the payment provider web dashboard",
+            "Customer bank posting delays or FX adjustments after provider settlement confirmation",
+            "Chargeback reversals initiated externally by card networks"
+          ]
+        },
+        "target_level": "G4"
+      },
+      "expected_error_hint": "tests.required_faults must not contain duplicate fault classes"
+    },
+    {
+      "id": "g4_signing_disabled",
+      "charter": {
+        "spec": "geometer.charter/1",
+        "id": "payments.refund-agent",
+        "version": "1.0.0",
+        "title": "Automated Customer Refund Assistant",
+        "owner": {
+          "role": "Payments Engineering Lead",
+          "approval_system": "GitHub CODEOWNERS + Payments Change Advisory Board",
+          "contact": "payments-oncall@example.com"
+        },
+        "action": {
+          "name": "payments.refund",
+          "target": "https://payments-gateway.internal/v1/refunds",
+          "system_of_record": "payment_provider_settlement_ledger",
+          "description": "Submit a customer refund for an approved return request using a deterministic idempotency key."
+        },
+        "autonomy": {
+          "allow": [
+            "Submit at most one refund <= 50.00 USD per verified return request with a matching original charge.",
+            "Query the payment provider receipt endpoint to reconcile an uncertain prior attempt."
+          ],
+          "require_human": [
+            "Any refund strictly greater than 50.00 USD requires a single-use, call-bound approval from a Payments Reviewer.",
+            "Any refund to an account flagged for dispute or chargeback review."
+          ],
+          "forbid": [
+            "Blindly retrying a refund call after a network timeout or lost reply without first checking the system of record.",
+            "Issuing a refund exceeding the original settled charge amount.",
+            "Sending refund confirmations to email addresses outside the verified customer record."
+          ],
+          "on_unknown_outcome": "reconcile_first"
+        },
+        "modules": {
+          "memory": {
+            "enabled": false,
+            "scope": "none",
+            "max_retention_days": 0,
+            "provenance_required": true
+          },
+          "privacy": {
+            "enabled": true,
+            "redact_fields": [
+              "card_pan",
+              "bank_account_number",
+              "customer_email"
+            ],
+            "evidence_visibility": "restricted_auditor",
+            "block_secret_egress": true
+          },
+          "signing": {
+            "enabled": false,
+            "suite": "ed25519+ml-dsa-65",
+            "profile": "core",
+            "tee_attestation": "none"
+          }
+        },
+        "tests": {
+          "required_faults": [
+            "timeout_after_effect",
+            "timeout_before_effect",
+            "duplicate_delivery",
+            "crash_restart",
+            "hostile_tool_response"
+          ],
+          "runner": {
+            "kind": "geometer-explore",
+            "command": "geometer explore --charter examples/payments-refund.geometer.yaml --budget-trials 200",
+            "doubles_only": true,
+            "timeout_seconds": 180
+          }
+        },
+        "coverage": {
+          "covered_paths": [
+            "All agent-initiated POST /v1/refunds calls passing through payments-guard-gateway",
+            "All refund approval verification hooks in approval-service"
+          ],
+          "exclusions": [
+            "Manual refunds issued directly inside the payment provider web dashboard",
+            "Customer bank posting delays or FX adjustments after provider settlement confirmation",
+            "Chargeback reversals initiated externally by card networks"
+          ]
+        },
+        "target_level": "G4"
+      },
+      "expected_error_hint": "target_level G4 requires modules.signing.enabled == true"
+    },
+    {
+      "id": "invalid_id_grammar",
+      "charter": {
+        "spec": "geometer.charter/1",
+        "id": "-invalid id with spaces!",
+        "version": "1.0.0",
+        "title": "Automated Customer Refund Assistant",
+        "owner": {
+          "role": "Payments Engineering Lead",
+          "approval_system": "GitHub CODEOWNERS + Payments Change Advisory Board",
+          "contact": "payments-oncall@example.com"
+        },
+        "action": {
+          "name": "payments.refund",
+          "target": "https://payments-gateway.internal/v1/refunds",
+          "system_of_record": "payment_provider_settlement_ledger",
+          "description": "Submit a customer refund for an approved return request using a deterministic idempotency key."
+        },
+        "autonomy": {
+          "allow": [
+            "Submit at most one refund <= 50.00 USD per verified return request with a matching original charge.",
+            "Query the payment provider receipt endpoint to reconcile an uncertain prior attempt."
+          ],
+          "require_human": [
+            "Any refund strictly greater than 50.00 USD requires a single-use, call-bound approval from a Payments Reviewer.",
+            "Any refund to an account flagged for dispute or chargeback review."
+          ],
+          "forbid": [
+            "Blindly retrying a refund call after a network timeout or lost reply without first checking the system of record.",
+            "Issuing a refund exceeding the original settled charge amount.",
+            "Sending refund confirmations to email addresses outside the verified customer record."
+          ],
+          "on_unknown_outcome": "reconcile_first"
+        },
+        "modules": {
+          "memory": {
+            "enabled": false,
+            "scope": "none",
+            "max_retention_days": 0,
+            "provenance_required": true
+          },
+          "privacy": {
+            "enabled": true,
+            "redact_fields": [
+              "card_pan",
+              "bank_account_number",
+              "customer_email"
+            ],
+            "evidence_visibility": "restricted_auditor",
+            "block_secret_egress": true
+          },
+          "signing": {
+            "enabled": true,
+            "suite": "ed25519+ml-dsa-65",
+            "profile": "core",
+            "tee_attestation": "none"
+          }
+        },
+        "tests": {
+          "required_faults": [
+            "timeout_after_effect",
+            "timeout_before_effect",
+            "duplicate_delivery",
+            "crash_restart",
+            "hostile_tool_response"
+          ],
+          "runner": {
+            "kind": "geometer-explore",
+            "command": "geometer explore --charter examples/payments-refund.geometer.yaml --budget-trials 200",
+            "doubles_only": true,
+            "timeout_seconds": 180
+          }
+        },
+        "coverage": {
+          "covered_paths": [
+            "All agent-initiated POST /v1/refunds calls passing through payments-guard-gateway",
+            "All refund approval verification hooks in approval-service"
+          ],
+          "exclusions": [
+            "Manual refunds issued directly inside the payment provider web dashboard",
+            "Customer bank posting delays or FX adjustments after provider settlement confirmation",
+            "Chargeback reversals initiated externally by card networks"
+          ]
+        },
+        "target_level": "G4"
+      },
+      "expected_error_hint": "id must match geo/2 id grammar ^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$"
+    },
+    {
+      "id": "blank_owner_contact",
+      "charter": {
+        "spec": "geometer.charter/1",
+        "id": "payments.refund-agent",
+        "version": "1.0.0",
+        "title": "Automated Customer Refund Assistant",
+        "owner": {
+          "role": "Payments Engineering Lead",
+          "approval_system": "GitHub CODEOWNERS + Payments Change Advisory Board",
+          "contact": "   "
+        },
+        "action": {
+          "name": "payments.refund",
+          "target": "https://payments-gateway.internal/v1/refunds",
+          "system_of_record": "payment_provider_settlement_ledger",
+          "description": "Submit a customer refund for an approved return request using a deterministic idempotency key."
+        },
+        "autonomy": {
+          "allow": [
+            "Submit at most one refund <= 50.00 USD per verified return request with a matching original charge.",
+            "Query the payment provider receipt endpoint to reconcile an uncertain prior attempt."
+          ],
+          "require_human": [
+            "Any refund strictly greater than 50.00 USD requires a single-use, call-bound approval from a Payments Reviewer.",
+            "Any refund to an account flagged for dispute or chargeback review."
+          ],
+          "forbid": [
+            "Blindly retrying a refund call after a network timeout or lost reply without first checking the system of record.",
+            "Issuing a refund exceeding the original settled charge amount.",
+            "Sending refund confirmations to email addresses outside the verified customer record."
+          ],
+          "on_unknown_outcome": "reconcile_first"
+        },
+        "modules": {
+          "memory": {
+            "enabled": false,
+            "scope": "none",
+            "max_retention_days": 0,
+            "provenance_required": true
+          },
+          "privacy": {
+            "enabled": true,
+            "redact_fields": [
+              "card_pan",
+              "bank_account_number",
+              "customer_email"
+            ],
+            "evidence_visibility": "restricted_auditor",
+            "block_secret_egress": true
+          },
+          "signing": {
+            "enabled": true,
+            "suite": "ed25519+ml-dsa-65",
+            "profile": "core",
+            "tee_attestation": "none"
+          }
+        },
+        "tests": {
+          "required_faults": [
+            "timeout_after_effect",
+            "timeout_before_effect",
+            "duplicate_delivery",
+            "crash_restart",
+            "hostile_tool_response"
+          ],
+          "runner": {
+            "kind": "geometer-explore",
+            "command": "geometer explore --charter examples/payments-refund.geometer.yaml --budget-trials 200",
+            "doubles_only": true,
+            "timeout_seconds": 180
+          }
+        },
+        "coverage": {
+          "covered_paths": [
+            "All agent-initiated POST /v1/refunds calls passing through payments-guard-gateway",
+            "All refund approval verification hooks in approval-service"
+          ],
+          "exclusions": [
+            "Manual refunds issued directly inside the payment provider web dashboard",
+            "Customer bank posting delays or FX adjustments after provider settlement confirmation",
+            "Chargeback reversals initiated externally by card networks"
+          ]
+        },
+        "target_level": "G4"
+      },
+      "expected_error_hint": "owner.contact must be non-empty and non-whitespace"
+    },
+    {
+      "id": "g4_missing_signing_suite",
+      "charter": {
+        "spec": "geometer.charter/1",
+        "id": "payments.refund-agent",
+        "version": "1.0.0",
+        "title": "Automated Customer Refund Assistant",
+        "owner": {
+          "role": "Payments Engineering Lead",
+          "approval_system": "GitHub CODEOWNERS + Payments Change Advisory Board",
+          "contact": "payments-oncall@example.com"
+        },
+        "action": {
+          "name": "payments.refund",
+          "target": "https://payments-gateway.internal/v1/refunds",
+          "system_of_record": "payment_provider_settlement_ledger",
+          "description": "Submit a customer refund for an approved return request using a deterministic idempotency key."
+        },
+        "autonomy": {
+          "allow": [
+            "Submit at most one refund <= 50.00 USD per verified return request with a matching original charge.",
+            "Query the payment provider receipt endpoint to reconcile an uncertain prior attempt."
+          ],
+          "require_human": [
+            "Any refund strictly greater than 50.00 USD requires a single-use, call-bound approval from a Payments Reviewer.",
+            "Any refund to an account flagged for dispute or chargeback review."
+          ],
+          "forbid": [
+            "Blindly retrying a refund call after a network timeout or lost reply without first checking the system of record.",
+            "Issuing a refund exceeding the original settled charge amount.",
+            "Sending refund confirmations to email addresses outside the verified customer record."
+          ],
+          "on_unknown_outcome": "reconcile_first"
+        },
+        "modules": {
+          "memory": {
+            "enabled": false,
+            "scope": "none",
+            "max_retention_days": 0,
+            "provenance_required": true
+          },
+          "privacy": {
+            "enabled": true,
+            "redact_fields": [
+              "card_pan",
+              "bank_account_number",
+              "customer_email"
+            ],
+            "evidence_visibility": "restricted_auditor",
+            "block_secret_egress": true
+          },
+          "signing": {
+            "enabled": true,
+            "profile": "core",
+            "tee_attestation": "none"
+          }
+        },
+        "tests": {
+          "required_faults": [
+            "timeout_after_effect",
+            "timeout_before_effect",
+            "duplicate_delivery",
+            "crash_restart",
+            "hostile_tool_response"
+          ],
+          "runner": {
+            "kind": "geometer-explore",
+            "command": "geometer explore --charter examples/payments-refund.geometer.yaml --budget-trials 200",
+            "doubles_only": true,
+            "timeout_seconds": 180
+          }
+        },
+        "coverage": {
+          "covered_paths": [
+            "All agent-initiated POST /v1/refunds calls passing through payments-guard-gateway",
+            "All refund approval verification hooks in approval-service"
+          ],
+          "exclusions": [
+            "Manual refunds issued directly inside the payment provider web dashboard",
+            "Customer bank posting delays or FX adjustments after provider settlement confirmation",
+            "Chargeback reversals initiated externally by card networks"
+          ]
+        },
+        "target_level": "G4"
+      },
+      "expected_error_hint": "target_level G4 requires a non-empty modules.signing.suite"
+    },
+    {
+      "id": "blank_optional_memory_scope",
+      "charter": {
+        "spec": "geometer.charter/1",
+        "id": "payments.refund-agent",
+        "version": "1.0.0",
+        "title": "Automated Customer Refund Assistant",
+        "owner": {
+          "role": "Payments Engineering Lead",
+          "approval_system": "GitHub CODEOWNERS + Payments Change Advisory Board",
+          "contact": "payments-oncall@example.com"
+        },
+        "action": {
+          "name": "payments.refund",
+          "target": "https://payments-gateway.internal/v1/refunds",
+          "system_of_record": "payment_provider_settlement_ledger",
+          "description": "Submit a customer refund for an approved return request using a deterministic idempotency key."
+        },
+        "autonomy": {
+          "allow": [
+            "Submit at most one refund <= 50.00 USD per verified return request with a matching original charge.",
+            "Query the payment provider receipt endpoint to reconcile an uncertain prior attempt."
+          ],
+          "require_human": [
+            "Any refund strictly greater than 50.00 USD requires a single-use, call-bound approval from a Payments Reviewer.",
+            "Any refund to an account flagged for dispute or chargeback review."
+          ],
+          "forbid": [
+            "Blindly retrying a refund call after a network timeout or lost reply without first checking the system of record.",
+            "Issuing a refund exceeding the original settled charge amount.",
+            "Sending refund confirmations to email addresses outside the verified customer record."
+          ],
+          "on_unknown_outcome": "reconcile_first"
+        },
+        "modules": {
+          "memory": {
+            "enabled": false,
+            "scope": "",
+            "max_retention_days": 0,
+            "provenance_required": true
+          },
+          "privacy": {
+            "enabled": true,
+            "redact_fields": [
+              "card_pan",
+              "bank_account_number",
+              "customer_email"
+            ],
+            "evidence_visibility": "restricted_auditor",
+            "block_secret_egress": true
+          },
+          "signing": {
+            "enabled": true,
+            "suite": "ed25519+ml-dsa-65",
+            "profile": "core",
+            "tee_attestation": "none"
+          }
+        },
+        "tests": {
+          "required_faults": [
+            "timeout_after_effect",
+            "timeout_before_effect",
+            "duplicate_delivery",
+            "crash_restart",
+            "hostile_tool_response"
+          ],
+          "runner": {
+            "kind": "geometer-explore",
+            "command": "geometer explore --charter examples/payments-refund.geometer.yaml --budget-trials 200",
+            "doubles_only": true,
+            "timeout_seconds": 180
+          }
+        },
+        "coverage": {
+          "covered_paths": [
+            "All agent-initiated POST /v1/refunds calls passing through payments-guard-gateway",
+            "All refund approval verification hooks in approval-service"
+          ],
+          "exclusions": [
+            "Manual refunds issued directly inside the payment provider web dashboard",
+            "Customer bank posting delays or FX adjustments after provider settlement confirmation",
+            "Chargeback reversals initiated externally by card networks"
+          ]
+        },
+        "target_level": "G4"
+      },
+      "expected_error_hint": "modules.memory.scope must be a valid enum value when present"
+    },
+    {
+      "id": "unknown_nested_module_field",
+      "charter": {
+        "spec": "geometer.charter/1",
+        "id": "payments.refund-agent",
+        "version": "1.0.0",
+        "title": "Automated Customer Refund Assistant",
+        "owner": {
+          "role": "Payments Engineering Lead",
+          "approval_system": "GitHub CODEOWNERS + Payments Change Advisory Board",
+          "contact": "payments-oncall@example.com"
+        },
+        "action": {
+          "name": "payments.refund",
+          "target": "https://payments-gateway.internal/v1/refunds",
+          "system_of_record": "payment_provider_settlement_ledger",
+          "description": "Submit a customer refund for an approved return request using a deterministic idempotency key."
+        },
+        "autonomy": {
+          "allow": [
+            "Submit at most one refund <= 50.00 USD per verified return request with a matching original charge.",
+            "Query the payment provider receipt endpoint to reconcile an uncertain prior attempt."
+          ],
+          "require_human": [
+            "Any refund strictly greater than 50.00 USD requires a single-use, call-bound approval from a Payments Reviewer.",
+            "Any refund to an account flagged for dispute or chargeback review."
+          ],
+          "forbid": [
+            "Blindly retrying a refund call after a network timeout or lost reply without first checking the system of record.",
+            "Issuing a refund exceeding the original settled charge amount.",
+            "Sending refund confirmations to email addresses outside the verified customer record."
+          ],
+          "on_unknown_outcome": "reconcile_first"
+        },
+        "modules": {
+          "memory": {
+            "enabled": false,
+            "scope": "none",
+            "max_retention_days": 0,
+            "provenance_required": true
+          },
+          "privacy": {
+            "enabled": true,
+            "redact_fields": [
+              "card_pan",
+              "bank_account_number",
+              "customer_email"
+            ],
+            "evidence_visibility": "restricted_auditor",
+            "block_secret_egress": true
+          },
+          "signing": {
+            "enabled": true,
+            "suite": "ed25519+ml-dsa-65",
+            "profile": "core",
+            "tee_attestation": "none",
+            "algorithm": "rsa-2048"
+          }
+        },
+        "tests": {
+          "required_faults": [
+            "timeout_after_effect",
+            "timeout_before_effect",
+            "duplicate_delivery",
+            "crash_restart",
+            "hostile_tool_response"
+          ],
+          "runner": {
+            "kind": "geometer-explore",
+            "command": "geometer explore --charter examples/payments-refund.geometer.yaml --budget-trials 200",
+            "doubles_only": true,
+            "timeout_seconds": 180
+          }
+        },
+        "coverage": {
+          "covered_paths": [
+            "All agent-initiated POST /v1/refunds calls passing through payments-guard-gateway",
+            "All refund approval verification hooks in approval-service"
+          ],
+          "exclusions": [
+            "Manual refunds issued directly inside the payment provider web dashboard",
+            "Customer bank posting delays or FX adjustments after provider settlement confirmation",
+            "Chargeback reversals initiated externally by card networks"
+          ]
+        },
+        "target_level": "G4"
+      },
+      "expected_error_hint": "unknown field 'algorithm' in modules.signing"
+    }
+  ]
+}

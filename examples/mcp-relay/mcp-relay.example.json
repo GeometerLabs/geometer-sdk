@@ -1,0 +1,47 @@
+{
+  "_comment": "Drop into .mcp.json (Claude Code), claude_desktop_config.json, or .cursor/mcp.json. Zero orchestrator or agent code changes required.",
+  "mcpServers": {
+    "geometer": {
+      "command": "geo",
+      "args": [
+        "mcp",
+        "serve"
+      ],
+      "_purpose": "Optional conversational Charter authoring tools (charter_template, charter_validate, charter_write) inside Claude Code / Cursor."
+    },
+    "ops-ticketing": {
+      "command": "geo-mcp-relay",
+      "args": [
+        "--charter",
+        "./charter.json",
+        "--mode",
+        "guard",
+        "--",
+        "npx",
+        "-y",
+        "@example/ops-ticketing-mcp"
+      ],
+      "env": {
+        "GEOMETER_GUARD_URL": "http://127.0.0.1:8080",
+        "GEOMETER_CREDENTIALS_FILE": "./secrets/agent/credentials.env"
+      }
+    },
+    "payments-mcp": {
+      "command": "geo-mcp-relay",
+      "args": [
+        "--charter",
+        "./charter.json",
+        "--mode",
+        "guard",
+        "--",
+        "npx",
+        "-y",
+        "@stripe/mcp"
+      ],
+      "env": {
+        "GEOMETER_GUARD_URL": "http://127.0.0.1:8080",
+        "GEOMETER_CREDENTIALS_FILE": "./secrets/agent/credentials.env"
+      }
+    }
+  }
+}

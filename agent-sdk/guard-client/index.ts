@@ -645,3 +645,5 @@ export class GuardClient {
 export function createGuardClient(options?: GuardClientOptions): GuardClient {
   return new GuardClient(options);
 }
+
+export * from "./src/temporal.ts";

@@ -13,6 +13,7 @@ Zero-dependency Python 3.11+ client for BYO agents calling `geo-guard` (standard
   - `GuardApprovalExpiredError` when `expires_at_ms` is reached without a decision.
   - `GuardConflictError` on HTTP `409` (exposing `already_done`, `confirmed_by`, `provider_status`).
   - `GuardAuthError` on HTTP `401` and `GuardBusyError` on HTTP `503` (exposing `retry_after`).
+- **LangGraph / Google ADK tool wrapper (`geometer_guard_client.orchestrators`)**: `GuardedToolWrapper` and `@guarded_tool(...)` with action-bound SHA-256 payload hashing, LangGraph `interrupt_fn` support, `ApprovalRequiredInterrupt`, preserved `inspect.signature` for Google ADK, and fail-closed `GuardBlockedError` / `GuardUnknownError`.
 
 ## Quick example
 

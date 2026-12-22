@@ -8,7 +8,8 @@ Zero-dependency TypeScript codecs and verification helpers generated from the Ge
 - **`geo/1` compatibility migration** (`src/compat.ts`): Deterministic upgrade helpers for legacy `geo/1` records.
 - **Intent identity derivation** (`src/intent.ts`): Deterministic `material()` and `intentId()` derivation for call-bound approvals and at-most-once execution.
 - **SystemAssessment decoding** (`src/assessment.ts`): Strict decoding, canonical content-ID verification (`assessmentId()`), and refusal checks (`AssessmentRefusal`).
-- **Self-contained test fixtures** (`testdata/`): Cross-language `vectors.json`, semantic fixtures, and assessment certificate vectors.
+- **Charter validation & canonical digests** (`src/charter.ts`): Strict `geometer.charter/1` parser, validator, UTF-8 sorted canonical JSON serializer, and `sha256:` content digest (`parseCharter`, `validateCharter`, `canonicalCharterJson`, `charterDigest`).
+- **Self-contained test fixtures** (`testdata/`): Cross-language `vectors.json`, `charter-vectors.json`, semantic fixtures, and assessment certificate vectors.
 
 ## Requirements
 

@@ -26,6 +26,7 @@ import (
 	"io"
 	"sort"
 	"strings"
+	"unicode/utf8"
 )
 
 // SpecVersion is the fixed schema version string for Geometer Charter v1.
@@ -37,8 +38,9 @@ var ErrInvalidCharter = errors.New("geocharter: invalid charter")
 // Level identifies a cumulative Geometer Assurance Level (G1 through G4).
 type Level string
 
+// Cumulative Geometer Assurance Levels defined by geometer-spec/levels/LEVELS.md.
 const (
-	LevelNone Level = ""
+	LevelNone Level = ""   // No level claimed or achieved
 	LevelG1   Level = "G1" // Declared
 	LevelG2   Level = "G2" // Crash-Tested
 	LevelG3   Level = "G3" // Guarded
@@ -71,6 +73,7 @@ func (l Level) Valid() bool { return l.Rank() >= 1 && l.Rank() <= 4 }
 // intentionally omitted from the enum.
 type UnknownOutcomePolicy string
 
+// Permitted fail-closed policies when a prior effect or downstream reply is unknown.
 const (
 	OnUnknownHoldForHuman      UnknownOutcomePolicy = "hold_for_human"
 	OnUnknownDeny              UnknownOutcomePolicy = "deny"
@@ -226,27 +229,15 @@ var (
 )
 
 // Parse strictly decodes a `geometer.charter/1` JSON document and validates
-// every schema rule. Unknown fields and trailing tokens are rejected so typos
-// in policy keys always fail loudly.
+// every schema rule. Unknown fields, duplicate JSON object keys, null optional
+// fields, blank optional enum strings, and trailing tokens are rejected so
+// typos in policy keys always fail loudly.
 func Parse(raw []byte) (Charter, error) {
-	// Ensure required top-level object keys that could be omitted as zero structs
-	// (specifically "modules") are explicitly present in the JSON document.
-	var top map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &top); err != nil {
-		return Charter{}, fmt.Errorf("%w: parse JSON object: %v", ErrInvalidCharter, err)
+	if err := rejectDuplicateJSONKeys(raw); err != nil {
+		return Charter{}, fmt.Errorf("%w: %v", ErrInvalidCharter, err)
 	}
-	if _, ok := top["modules"]; !ok {
-		return Charter{}, fmt.Errorf("%w: missing required field \"modules\"", ErrInvalidCharter)
-	}
-	if _, ok := top["autonomy"]; !ok {
-		return Charter{}, fmt.Errorf("%w: missing required field \"autonomy\"", ErrInvalidCharter)
-	}
-	var autoKeys map[string]json.RawMessage
-	if err := json.Unmarshal(top["autonomy"], &autoKeys); err != nil {
-		return Charter{}, fmt.Errorf("%w: autonomy must be an object: %v", ErrInvalidCharter, err)
-	}
-	if _, ok := autoKeys["require_human"]; !ok {
-		return Charter{}, fmt.Errorf("%w: missing required field \"autonomy.require_human\"", ErrInvalidCharter)
+	if err := validateRawCharterStructure(raw); err != nil {
+		return Charter{}, fmt.Errorf("%w: %v", ErrInvalidCharter, err)
 	}
 
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -265,6 +256,227 @@ func Parse(raw []byte) (Charter, error) {
 	return c, nil
 }
 
+// rejectDuplicateJSONKeys walks the JSON token stream and rejects any object
+// containing duplicate keys at any nesting depth (matching geo/2 and RFC 8259
+// strict interoperability guidance).
+func rejectDuplicateJSONKeys(raw []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	first, err := dec.Token()
+	if err != nil {
+		return fmt.Errorf("parse JSON: %v", err)
+	}
+	if err := scanNoDuplicateKeys(dec, first); err != nil {
+		return err
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return errors.New("trailing content after JSON value")
+	}
+	return nil
+}
+
+func scanNoDuplicateKeys(dec *json.Decoder, tok json.Token) error {
+	delim, ok := tok.(json.Delim)
+	if !ok {
+		return nil
+	}
+	switch delim {
+	case '{':
+		seen := make(map[string]struct{})
+		for dec.More() {
+			keyTok, err := dec.Token()
+			if err != nil {
+				return fmt.Errorf("parse object key: %v", err)
+			}
+			key, ok := keyTok.(string)
+			if !ok {
+				return fmt.Errorf("expected string object key, got %T", keyTok)
+			}
+			if _, dup := seen[key]; dup {
+				return fmt.Errorf("duplicate JSON object key %q", key)
+			}
+			seen[key] = struct{}{}
+
+			valTok, err := dec.Token()
+			if err != nil {
+				return fmt.Errorf("parse value for key %q: %v", key, err)
+			}
+			if err := scanNoDuplicateKeys(dec, valTok); err != nil {
+				return err
+			}
+		}
+		if _, err := dec.Token(); err != nil {
+			return fmt.Errorf("expected closing '}': %v", err)
+		}
+	case '[':
+		for dec.More() {
+			itemTok, err := dec.Token()
+			if err != nil {
+				return fmt.Errorf("parse array element: %v", err)
+			}
+			if err := scanNoDuplicateKeys(dec, itemTok); err != nil {
+				return err
+			}
+		}
+		if _, err := dec.Token(); err != nil {
+			return fmt.Errorf("expected closing ']': %v", err)
+		}
+	}
+	return nil
+}
+
+// validateRawCharterStructure enforces presence, non-null, and non-blank
+// optional-enum checks on raw JSON keys that Go struct zero values cannot
+// otherwise distinguish from omitted fields (e.g., missing boolean "enabled",
+// explicit null optional fields, or explicit empty enum string `scope: ""`).
+func validateRawCharterStructure(raw []byte) error {
+	top, err := decodeJSONObject(raw, "$")
+	if err != nil {
+		return err
+	}
+	for _, reqObj := range []string{"owner", "action", "autonomy", "modules", "tests", "coverage"} {
+		rawField, ok := top[reqObj]
+		if !ok {
+			return fmt.Errorf("missing required field %q", reqObj)
+		}
+		if isJSONNull(rawField) {
+			return fmt.Errorf("field %q must be an object, not null", reqObj)
+		}
+	}
+
+	autoKeys, err := decodeJSONObject(top["autonomy"], "autonomy")
+	if err != nil {
+		return err
+	}
+	if reqHuman, ok := autoKeys["require_human"]; !ok {
+		return errors.New(`missing required field "autonomy.require_human"`)
+	} else if isJSONNull(reqHuman) {
+		return errors.New(`"autonomy.require_human" must be an array, not null`)
+	}
+
+	modKeys, err := decodeJSONObject(top["modules"], "modules")
+	if err != nil {
+		return err
+	}
+	if rawMem, ok := modKeys["memory"]; ok {
+		memKeys, err := decodeJSONObject(rawMem, "modules.memory")
+		if err != nil {
+			return err
+		}
+		if err := requireNonNullKey(memKeys, "enabled", "modules.memory"); err != nil {
+			return err
+		}
+		if err := rejectBlankOrNullOptionalString(memKeys, "scope", "modules.memory"); err != nil {
+			return err
+		}
+		if err := rejectNullOptionalKeys(memKeys, "modules.memory", "max_retention_days", "provenance_required"); err != nil {
+			return err
+		}
+	}
+	if rawPriv, ok := modKeys["privacy"]; ok {
+		privKeys, err := decodeJSONObject(rawPriv, "modules.privacy")
+		if err != nil {
+			return err
+		}
+		if err := requireNonNullKey(privKeys, "enabled", "modules.privacy"); err != nil {
+			return err
+		}
+		if err := rejectBlankOrNullOptionalString(privKeys, "evidence_visibility", "modules.privacy"); err != nil {
+			return err
+		}
+		if err := rejectNullOptionalKeys(privKeys, "modules.privacy", "redact_fields", "block_secret_egress"); err != nil {
+			return err
+		}
+	}
+	if rawSign, ok := modKeys["signing"]; ok {
+		signKeys, err := decodeJSONObject(rawSign, "modules.signing")
+		if err != nil {
+			return err
+		}
+		if err := requireNonNullKey(signKeys, "enabled", "modules.signing"); err != nil {
+			return err
+		}
+		for _, field := range []string{"suite", "profile", "tee_attestation"} {
+			if err := rejectBlankOrNullOptionalString(signKeys, field, "modules.signing"); err != nil {
+				return err
+			}
+		}
+	}
+
+	testKeys, err := decodeJSONObject(top["tests"], "tests")
+	if err != nil {
+		return err
+	}
+	rawRunner, ok := testKeys["runner"]
+	if !ok {
+		return errors.New(`missing required field "tests.runner"`)
+	}
+	runnerKeys, err := decodeJSONObject(rawRunner, "tests.runner")
+	if err != nil {
+		return err
+	}
+	if err := rejectNullOptionalKeys(runnerKeys, "tests.runner", "doubles_only", "timeout_seconds"); err != nil {
+		return err
+	}
+	return nil
+}
+
+func decodeJSONObject(raw json.RawMessage, path string) (map[string]json.RawMessage, error) {
+	if isJSONNull(raw) {
+		return nil, fmt.Errorf("%s must be a JSON object, not null", path)
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return nil, fmt.Errorf("%s must be a JSON object: %v", path, err)
+	}
+	if m == nil {
+		return nil, fmt.Errorf("%s must be a JSON object", path)
+	}
+	return m, nil
+}
+
+func isJSONNull(raw json.RawMessage) bool {
+	return bytes.Equal(bytes.TrimSpace(raw), []byte("null"))
+}
+
+func requireNonNullKey(obj map[string]json.RawMessage, key, path string) error {
+	val, ok := obj[key]
+	if !ok {
+		return fmt.Errorf("missing required field %q", path+"."+key)
+	}
+	if isJSONNull(val) {
+		return fmt.Errorf("field %q must not be null", path+"."+key)
+	}
+	return nil
+}
+
+func rejectNullOptionalKeys(obj map[string]json.RawMessage, path string, keys ...string) error {
+	for _, key := range keys {
+		if val, ok := obj[key]; ok && isJSONNull(val) {
+			return fmt.Errorf("optional field %q must be omitted, not null", path+"."+key)
+		}
+	}
+	return nil
+}
+
+func rejectBlankOrNullOptionalString(obj map[string]json.RawMessage, key, path string) error {
+	rawVal, ok := obj[key]
+	if !ok {
+		return nil
+	}
+	if isJSONNull(rawVal) {
+		return fmt.Errorf("optional field %q must be omitted, not null", path+"."+key)
+	}
+	var s string
+	if err := json.Unmarshal(rawVal, &s); err != nil {
+		return fmt.Errorf("field %q must be a string: %v", path+"."+key, err)
+	}
+	if strings.TrimSpace(s) == "" {
+		return fmt.Errorf("field %q must be a valid non-empty enum value when present", path+"."+key)
+	}
+	return nil
+}
+
 // Validate checks c against the normative `geometer.charter/1` schema rules.
 func (c Charter) Validate() error {
 	var errs []string
@@ -276,16 +488,16 @@ func (c Charter) Validate() error {
 	if !isValidID(c.ID) {
 		add(fmt.Sprintf("id %q does not match geo/2 id grammar", c.ID))
 	}
-	if len(c.Version) < 1 || len(c.Version) > 64 {
-		add("version must be 1..64 characters")
+	if versionLen := utf8.RuneCountInString(c.Version); strings.TrimSpace(c.Version) == "" || versionLen < 1 || versionLen > 64 {
+		add("version must be 1..64 non-whitespace characters")
 	}
-	if len(c.Title) < 3 || len(c.Title) > 200 {
-		add("title must be 3..200 characters")
+	if titleLen := utf8.RuneCountInString(c.Title); strings.TrimSpace(c.Title) == "" || titleLen < 3 || titleLen > 200 {
+		add("title must be 3..200 non-whitespace characters")
 	}
-	if c.Owner.Role == "" || c.Owner.ApprovalSystem == "" || c.Owner.Contact == "" {
+	if strings.TrimSpace(c.Owner.Role) == "" || strings.TrimSpace(c.Owner.ApprovalSystem) == "" || strings.TrimSpace(c.Owner.Contact) == "" {
 		add("owner requires non-empty role, approval_system, and contact")
 	}
-	if c.Action.Name == "" || c.Action.Target == "" || c.Action.SystemOfRecord == "" || c.Action.Description == "" {
+	if strings.TrimSpace(c.Action.Name) == "" || strings.TrimSpace(c.Action.Target) == "" || strings.TrimSpace(c.Action.SystemOfRecord) == "" || strings.TrimSpace(c.Action.Description) == "" {
 		add("action requires non-empty name, target, system_of_record, and description")
 	}
 	if len(c.Autonomy.Allow) == 0 || hasEmptyString(c.Autonomy.Allow) {
@@ -350,7 +562,7 @@ func (c Charter) Validate() error {
 	if !allowedRunnerKinds[c.Tests.Runner.Kind] {
 		add(fmt.Sprintf("tests.runner.kind %q is invalid", c.Tests.Runner.Kind))
 	}
-	if c.Tests.Runner.Command == "" {
+	if strings.TrimSpace(c.Tests.Runner.Command) == "" {
 		add("tests.runner.command must be non-empty")
 	}
 	if c.Tests.Runner.TimeoutSeconds != nil && *c.Tests.Runner.TimeoutSeconds < 1 {
@@ -368,8 +580,12 @@ func (c Charter) Validate() error {
 	if !c.TargetLevel.Valid() {
 		add(fmt.Sprintf("target_level %q must be G1, G2, G3, or G4", c.TargetLevel))
 	}
-	if c.TargetLevel == LevelG4 && (c.Modules.Signing == nil || !c.Modules.Signing.Enabled) {
-		add("target_level G4 requires modules.signing.enabled=true")
+	if c.TargetLevel == LevelG4 {
+		if c.Modules.Signing == nil || !c.Modules.Signing.Enabled {
+			add("target_level G4 requires modules.signing.enabled=true")
+		} else if strings.TrimSpace(c.Modules.Signing.Suite) == "" {
+			add("target_level G4 requires a non-empty modules.signing.suite")
+		}
 	}
 
 	if len(errs) > 0 {

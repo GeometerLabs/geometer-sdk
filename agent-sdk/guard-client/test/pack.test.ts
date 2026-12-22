@@ -44,6 +44,9 @@ test("verifyPack produces a clean .tgz with only compiled dist/ files and zero .
     "package/dist/index.d.ts",
     "package/dist/index.js",
     "package/dist/index.js.map",
+    "package/dist/src/temporal.d.ts",
+    "package/dist/src/temporal.js",
+    "package/dist/src/temporal.js.map",
     "package/package.json",
   ]);
   const runtimeTs = res.files.filter((f) => f.endsWith(".ts") && !f.endsWith(".d.ts"));

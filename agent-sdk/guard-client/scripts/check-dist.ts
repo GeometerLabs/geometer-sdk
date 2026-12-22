@@ -26,7 +26,7 @@ export function checkDist(options: { distDir?: string } = {}): { ok: true; check
     build({ outDir: freshDir });
 
     const problems: string[] = [];
-    const exactFiles = ["index.js", "index.d.ts"];
+    const exactFiles = ["index.js", "index.d.ts", "src/temporal.js", "src/temporal.d.ts"];
     for (const file of exactFiles) {
       const actualPath = join(distDir, file);
       const freshPath = join(freshDir, file);
@@ -37,15 +37,21 @@ export function checkDist(options: { distDir?: string } = {}): { ok: true; check
       const actual = readFileSync(actualPath, "utf8");
       const expected = readFileSync(freshPath, "utf8");
       if (actual !== expected) {
-        problems.push(`dist/${file} is stale (out of sync with index.ts)`);
+        problems.push(`dist/${file} is stale (out of sync with source)`);
       }
     }
 
-    const actualMapPath = join(distDir, "index.js.map");
-    const freshMapPath = join(freshDir, "index.js.map");
-    if (!existsSync(actualMapPath)) {
-      problems.push("dist/index.js.map is missing");
-    } else {
+    const sourceMaps: { file: string; expectedSources: string[] }[] = [
+      { file: "index.js.map", expectedSources: ["../index.ts"] },
+      { file: "src/temporal.js.map", expectedSources: ["../../src/temporal.ts"] },
+    ];
+    for (const { file, expectedSources } of sourceMaps) {
+      const actualMapPath = join(distDir, file);
+      const freshMapPath = join(freshDir, file);
+      if (!existsSync(actualMapPath)) {
+        problems.push(`dist/${file} is missing`);
+        continue;
+      }
       try {
         const actualMap = JSON.parse(readFileSync(actualMapPath, "utf8")) as SourceMapJson;
         const freshMap = JSON.parse(readFileSync(freshMapPath, "utf8")) as SourceMapJson;
@@ -57,13 +63,13 @@ export function checkDist(options: { distDir?: string } = {}): { ok: true; check
           mappings: m.mappings,
           sourcesContent: m.sourcesContent,
         });
-        if (JSON.stringify(actualMap.sources) !== JSON.stringify(["../index.ts"])) {
-          problems.push(`dist/index.js.map has unexpected sources: ${JSON.stringify(actualMap.sources)}`);
+        if (JSON.stringify(actualMap.sources) !== JSON.stringify(expectedSources)) {
+          problems.push(`dist/${file} has unexpected sources: ${JSON.stringify(actualMap.sources)}`);
         } else if (JSON.stringify(normalize(actualMap)) !== JSON.stringify(normalize(freshMap))) {
-          problems.push("dist/index.js.map is stale (out of sync with index.ts)");
+          problems.push(`dist/${file} is stale (out of sync with source)`);
         }
       } catch (e) {
-        problems.push(`dist/index.js.map is invalid JSON: ${(e as Error).message}`);
+        problems.push(`dist/${file} is invalid JSON: ${(e as Error).message}`);
       }
     }
 
@@ -73,7 +79,17 @@ export function checkDist(options: { distDir?: string } = {}): { ok: true; check
       );
     }
 
-    return { ok: true, checked: ["dist/index.js", "dist/index.d.ts", "dist/index.js.map"] };
+    return {
+      ok: true,
+      checked: [
+        "dist/index.js",
+        "dist/index.d.ts",
+        "dist/index.js.map",
+        "dist/src/temporal.js",
+        "dist/src/temporal.d.ts",
+        "dist/src/temporal.js.map",
+      ],
+    };
   } finally {
     rmSync(freshDir, { recursive: true, force: true });
   }
