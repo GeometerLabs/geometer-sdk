@@ -2,12 +2,14 @@
   "_comment": "Drop into .mcp.json (Claude Code), claude_desktop_config.json, or .cursor/mcp.json. Zero orchestrator or agent code changes required.",
   "mcpServers": {
     "geometer": {
-      "command": "geo",
+      "command": "npx",
       "args": [
+        "-y",
+        "@geometer/cli",
         "mcp",
         "serve"
       ],
-      "_purpose": "Optional conversational Charter authoring tools (charter_template, charter_validate, charter_write) inside Claude Code / Cursor."
+      "_purpose": "Zero-install conversational Charter authoring tools (charter_template, charter_validate, charter_write) inside Claude Code / Cursor."
     },
     "ops-ticketing": {
       "command": "geo-mcp-relay",

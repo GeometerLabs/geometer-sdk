@@ -31,7 +31,7 @@ npx @geometer/init
 
 ### 1. Author & validate your Charter conversationally in Claude Code / Cursor
 
-`geo mcp serve` exposes Charter authoring MCP tools directly inside your IDE:
+`npx -y @geometer/cli mcp serve` exposes Charter authoring MCP tools directly inside your IDE with zero manual binary install:
 
 - **`charter_template`** — generate a starter `geometer.charter/1` skeleton for your workflow
 - **`charter_validate`** — strictly validate fields, fail-closed unknown-outcome policy, and non-empty exclusions
@@ -47,8 +47,8 @@ Copy [`mcp-relay.example.json`](mcp-relay.example.json) into `.mcp.json` (Claude
 {
   "mcpServers": {
     "geometer": {
-      "command": "geo",
-      "args": ["mcp", "serve"]
+      "command": "npx",
+      "args": ["-y", "@geometer/cli", "mcp", "serve"]
     },
     "payments-mcp": {
       "command": "geo-mcp-relay",

@@ -59,7 +59,14 @@ for (const [name, entry] of serverEntries) {
   assert.equal(typeof entry.command, "string", `mcpServers.${name}.command must be a string`);
   assert.ok(Array.isArray(entry.args), `mcpServers.${name}.args must be an array`);
 
-  if (entry.command === "geo" && entry.args[0] === "mcp" && entry.args[1] === "serve") {
+  const isDirectGeoServe =
+    entry.command === "geo" && entry.args[0] === "mcp" && entry.args[1] === "serve";
+  const isNpxGeoServe =
+    entry.command === "npx" &&
+    entry.args.includes("@geometer/cli") &&
+    entry.args.slice(-2).join(" ") === "mcp serve";
+
+  if (isDirectGeoServe || isNpxGeoServe) {
     charterServeFound = true;
     continue;
   }
