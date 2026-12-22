@@ -8,6 +8,8 @@
 # Secrets / local env
 .env
 .env.local
+.dev.vars
+.dev.vars.*
 
 # Node / TypeScript
 node_modules/

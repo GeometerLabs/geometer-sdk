@@ -1,0 +1,24 @@
+{
+  "name": "@geometer/demo-chat-worker",
+  "private": true,
+  "version": "0.2.0",
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Isolated, rate-limited Cloudflare Worker powering the geometer.dev homepage interactive Charter & Guard terminal with Turnstile, per-IP rate limiting, Workers AI free neurons, DeepInfra failover, and deterministic fallback.",
+  "homepage": "https://geometer.dev/#demo",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/GeometerLabs/geometer-sdk.git",
+    "directory": "demo-chat-worker"
+  },
+  "scripts": {
+    "test": "node --test test/",
+    "dev": "wrangler dev --port 8787",
+    "dev:node": "node src/local-dev.ts",
+    "deploy": "wrangler deploy",
+    "cf-typegen": "wrangler types"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

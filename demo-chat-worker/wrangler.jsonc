@@ -1,0 +1,60 @@
+{
+  // Isolated Geometer Homepage Interactive Terminal Worker (demo-chat.geometer.dev).
+  // Kept strictly separate from mcp.geometer.dev so the public Charter MCP server
+  // retains its zero-binding, zero-inference, zero-secret security posture.
+  "name": "geometer-demo-chat",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-22",
+  // Required for node:crypto in the shared normative geometer.charter/1 validator.
+  "compatibility_flags": ["nodejs_compat"],
+  // Production observability: structured metadata-only JSON logs (never logging
+  // visitor chat text or secrets) plus trace sampling.
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.05
+    }
+  },
+  // Guardrail #4: Free-first inference binding (Cloudflare Workers AI gives
+  // 10,000 free daily neurons before any paid DeepInfra call is needed).
+  "ai": {
+    "binding": "AI"
+  },
+  // Guardrail #2: Native edge per-IP burst rate limiter (10 requests / 60s per IP).
+  // Pair with a Cloudflare WAF rule for coarser hourly caps (e.g. 20 req/hour/IP).
+  "ratelimits": [
+    {
+      "name": "CHAT_RATE_LIMITER",
+      "namespace_id": "2001",
+      "simple": {
+        "limit": 10,
+        "period": 60
+      }
+    }
+  ],
+  // Non-secret runtime configuration. Secrets MUST be added via `wrangler secret put`:
+  //   - DEEPINFRA_API_KEY   (optional failover/primary paid model key)
+  //   - TURNSTILE_SECRET    (Cloudflare Turnstile widget secret for siteverify)
+  //   - SESSION_HMAC_SECRET (32+ random bytes signing stateless 5-turn session tokens)
+  "vars": {
+    "AI_PROVIDER_ORDER": "workers_ai,deepinfra",
+    "WORKERS_AI_MODEL": "@cf/meta/llama-3.1-8b-instruct-fp8-fast",
+    "DEEPINFRA_MODEL": "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo",
+    "DEEPINFRA_BASE_URL": "https://api.deepinfra.com/v1/openai",
+    "ALLOWED_ORIGINS": "https://geometer.dev",
+    "TURNSTILE_HOSTNAMES": "geometer.dev",
+    "TURNSTILE_ACTION": "demo_chat",
+    "MAX_TURNS_PER_SESSION": "5",
+    "DEMO_BUDGET_PAUSED": "false",
+    "ALLOW_LOCAL_ORIGINS": "false"
+  },
+  // Production custom domain on Cloudflare (zone: geometer.dev).
+  "routes": [
+    { "pattern": "demo-chat.geometer.dev", "custom_domain": true }
+  ]
+}
