@@ -1,0 +1,23 @@
+{
+  "name": "@geometer/charter-mcp-worker",
+  "private": true,
+  "version": "0.2.0",
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Stateless Streamable HTTP Cloudflare Worker MCP server for authoring, validating, and explaining geometer.charter/1 specifications.",
+  "homepage": "https://docs.geometer.dev/standard/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/GeometerLabs/geometer-sdk.git",
+    "directory": "mcp-charter-worker"
+  },
+  "scripts": {
+    "test": "node --test test/",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "cf-typegen": "wrangler types"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

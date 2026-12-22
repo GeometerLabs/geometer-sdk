@@ -1,0 +1,27 @@
+{
+  // Geometer Stateless Streamable HTTP Charter MCP Server (mcp.geometer.dev/mcp).
+  // Zero bindings, zero KV/D1/R2 storage, zero data retention.
+  "name": "geometer-charter-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-22",
+  // Enables Node.js built-ins (node:crypto) required by the shared normative
+  // geometer.charter/1 validator and SHA-256 digest module.
+  "compatibility_flags": ["nodejs_compat"],
+  // Production observability: structured JSON logs (never logging request bodies
+  // or charter text) plus low-overhead trace sampling.
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.05
+    }
+  },
+  // Production custom domain on Cloudflare (zone: geometer.dev).
+  "routes": [
+    { "pattern": "mcp.geometer.dev", "custom_domain": true }
+  ]
+}

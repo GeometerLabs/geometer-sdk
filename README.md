@@ -17,6 +17,7 @@ Licensed under **Apache-2.0** · Zero third-party runtime dependencies in the co
 | [`typescript/`](typescript/README.md) | Zero-dependency TypeScript `geo/2` canonical codecs, `intentId`, `SystemAssessment`, `geometer.charter/1`, and cross-language test vectors. | `cd typescript && node --test test/` |
 | [`python/`](python/README.md) | Zero-dependency Python 3.11+ `geo/2` canonical codecs, `intent_id`, `SystemAssessment`, `geometer.charter/1`, and cross-language test vectors. | `cd python && python3 -m unittest discover -s tests` |
 | [`packages/init/`](packages/init/README.md) | Zero-dependency `npx @geometer/init` CLI for MCP wrapping (`geo mcp wrap`), `--from <review-bundle>` Charter import, and `guard` subcommands. | `cd packages/init && node --test test/` |
+| [`mcp-charter-worker/`](mcp-charter-worker/README.md) | Stateless Streamable HTTP Charter MCP Cloudflare Worker (`mcp.geometer.dev/mcp`) for drafting, validating, and explaining `geometer.charter/1` files remotely with zero data retention. | `cd mcp-charter-worker && npm test` |
 | [`agent-sdk/`](agent-sdk/README.md) | Zero-dependency BYO agent clients & thin orchestrator adapters in TypeScript (`@geometer/guard-client` + Temporal adapter) and Python (`geometer-guard-client` + LangGraph/ADK `@guarded_tool`). | `cd agent-sdk/guard-client-python && python3 -m unittest discover -s tests` |
 | [`openapi-guard/`](openapi-guard/README.md) | Unified Enterprise Guard CLI (`cli.ts`: `init --from`, `spec`, `test`, `audit`, `approvals`, `oauth`, `export`, `report`) + OpenAPI 3.x → Guard kit. | `node openapi-guard/cli.ts --help` |
 | [`examples/`](examples/README.md) | 1-Command MCP Relay quickstart ([`examples/mcp-relay/`](examples/mcp-relay/README.md)) plus 14 multi-framework example agents with real `broken/*.patch` failure modes. | `node examples/mcp-relay/verify-quickstart.mjs` |
@@ -149,6 +150,8 @@ npx @geometer/init
 ```sh
 node examples/mcp-relay/verify-quickstart.mjs
 ```
+
+For remote web/desktop MCP clients (**Claude.ai**, **ChatGPT**, **Cursor**, **Claude Code**) with zero local install and zero server-side data retention, see the stateless Streamable HTTP Cloudflare Worker in [`mcp-charter-worker/`](mcp-charter-worker/README.md) (`setup_charter`, `charter_template`, `charter_validate`, `charter_explain`).
 
 ---
 
