@@ -34,6 +34,7 @@ import {
 } from "./guardrails.ts";
 import { SANDBOX_GUARDRAILS } from "./knowledge.ts";
 import { extractIntentWithCascade } from "./llm.ts";
+import { CHARTER_TRANSLATION_DOC } from "./translation.ts";
 
 export const SERVICE_INFO = Object.freeze({
   name: "geometer-demo-chat",
@@ -85,6 +86,7 @@ function handleDiscovery(corsHeaders: Record<string, string>): Response {
       version: SERVICE_INFO.version,
       endpoint: "/chat",
       health: "/health",
+      translation_guide: "/translation.md",
       stateless: true,
       data_retention: "none",
       guardrails: SANDBOX_GUARDRAILS,
@@ -434,6 +436,16 @@ const worker: DemoChatHandler = {
       }
       if (path === "/health") {
         return handleHealth(corsHeaders);
+      }
+      if (path === "/translation.md") {
+        return new Response(CHARTER_TRANSLATION_DOC, {
+          status: 200,
+          headers: {
+            "Content-Type": "text/markdown; charset=utf-8",
+            "Cache-Control": "public, max-age=300",
+            ...corsHeaders,
+          },
+        });
       }
       if (path === "/chat") {
         return await handleChat(request, env, corsHeaders, deps);

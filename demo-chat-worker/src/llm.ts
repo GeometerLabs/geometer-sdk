@@ -5,9 +5,11 @@
  *   2. DeepInfra OpenAI-compatible API (`env.DEEPINFRA_API_KEY`, ~$0.18 / 10k turns)
  *   3. Guided deterministic fallback (`heuristicFallbackExtract`, $0, never fails)
  *
- * Security & correctness invariant:
- * The LLM ONLY extracts a compact structured JSON intent object (`max_tokens: 260`,
- * `temperature: 0.1`). It NEVER writes raw YAML or decides Guard allow/block verdicts.
+ * Design:
+ * - The LLM writes a warm, clear, plain-English `concise_reply` for the human reader
+ *   AND extracts structured workflow fields as JSON.
+ * - Deterministic TypeScript compiles the schema-valid `geometer.charter/1` YAML,
+ *   computes the SHA-256 digest, and runs every Guard decision.
  */
 
 import type { Charter } from "../../typescript/src/charter.ts";
@@ -18,9 +20,10 @@ import {
   type ExtractedIntent,
 } from "./engine.ts";
 import { normalizeDomain, normalizeTargetLevel } from "../../mcp-charter-worker/src/templates.ts";
+import { CHARTER_TRANSLATION_CONTEXT } from "./translation.ts";
 
-/** Maximum completion tokens requested from any LLM provider. */
-export const MAX_LLM_OUTPUT_TOKENS = 260;
+/** Maximum completion tokens requested from any LLM provider (enough for natural prose + JSON). */
+export const MAX_LLM_OUTPUT_TOKENS = 380;
 
 /** Network timeout for external LLM provider calls (ms). */
 export const LLM_TIMEOUT_MS = 12_000;
@@ -33,21 +36,18 @@ export interface CascadeExtractionResult {
 }
 
 const SYSTEM_PROMPT = [
-  "You are a compact JSON intent extractor for the Geometer homepage sandbox.",
-  "Your ONLY job is to classify the user's message and extract structured fields for geometer.charter/1.",
-  "Return STRICT JSON ONLY (no markdown fences, no commentary outside JSON).",
-  "Allowed intents: draft_charter, test_action, explain_charter, explain_schema, explain_levels, explain_guardrails, help, reset.",
-  "Allowed domains: secops, payments, commerce, markets, general.",
-  "Allowed target_level: G1, G2, G3, G4.",
-  "Allowed on_unknown_outcome: hold_for_human, deny, reconcile_first, escalate_and_freeze.",
-  "Never claim an AI is guaranteed or 100% safe. Keep concise_reply under 180 characters.",
-  'JSON schema: {"intent":"draft_charter|test_action|explain_charter|explain_schema|explain_levels|explain_guardrails|help|reset","domain":"secops|payments|commerce|markets|general","title":"string?","owner_role":"string?","allow_rule":"string?","approval_rule":"string?","forbid_rule":"string?","exclusion":"string?","on_unknown_outcome":"hold_for_human|deny|reconcile_first|escalate_and_freeze","target_level":"G1|G2|G3|G4","cap_amount":0,"cap_currency":"₹|$|€|£","test_action":"string?","test_amount":0,"concise_reply":"string?"}',
-].join(" ");
+  "You are the friendly, plain-English Geometer AI assistant inside the geometer.dev homepage sandbox.",
+  CHARTER_TRANSLATION_CONTEXT,
+  "Always return STRICT JSON ONLY (no markdown fences, no extra text outside JSON).",
+  "Choose `intent` from: draft_charter (user describes a workflow or rule change), test_action (user tests an action against rules), answer_question (user asks any conceptual/product/how-it-works question — answer clearly in concise_reply), explain_charter, explain_schema, explain_levels, explain_guardrails, help, reset.",
+  'JSON shape: {"intent":"draft_charter|test_action|answer_question|explain_charter|explain_schema|explain_levels|explain_guardrails|help|reset","domain":"secops|payments|commerce|markets|general","title":"plain title?","owner_role":"human role?","allow_rule":"plain sentence?","approval_rule":"plain sentence?","forbid_rule":"plain sentence?","exclusion":"plain sentence?","on_unknown_outcome":"hold_for_human|deny|reconcile_first|escalate_and_freeze","target_level":"G1|G2|G3|G4","cap_amount":0,"cap_currency":"$|₹|€|£","test_action":"string?","test_amount":0,"concise_reply":"2-3 clear human sentences"}',
+].join("\n\n");
 
 const VALID_INTENTS = new Set<ExtractedIntent["intent"]>([
   "preset",
   "draft_charter",
   "test_action",
+  "answer_question",
   "explain_charter",
   "explain_schema",
   "explain_levels",
@@ -89,10 +89,10 @@ export function parseLlmIntentJson(rawText: string, originalMessage: string): Ex
     return null;
   }
 
-  const str = (key: string, maxLen = 180): string | undefined => {
+  const str = (key: string, maxLen = 200): string | undefined => {
     const val = obj[key];
     if (typeof val !== "string") return undefined;
-    const t = val.replace(/\s+/g, " ").trim().slice(0, maxLen);
+    const t = val.replace(/[ \t]+/g, " ").trim().slice(0, maxLen);
     return t.length > 0 ? t : undefined;
   };
   const num = (key: string): number | undefined => {
@@ -127,8 +127,8 @@ export function parseLlmIntentJson(rawText: string, originalMessage: string): Ex
       ? (rawUnknown as ExtractedIntent["on_unknown_outcome"])
       : undefined;
 
-  // Enforce strict Geometer honesty wording on any model-supplied reply snippet.
-  let conciseReply = str("concise_reply", 200);
+  // Enforce strict Geometer honesty wording on model-supplied prose.
+  let conciseReply = str("concise_reply", 520);
   if (conciseReply && /\b(guaranteed|safe|safely|safety|certified|100\s*%|proves|chatbot|bot)\b/i.test(conciseReply)) {
     conciseReply = undefined;
   }
@@ -154,8 +154,8 @@ export function parseLlmIntentJson(rawText: string, originalMessage: string): Ex
 
 function buildUserPrompt(message: string, activeCharter: Charter | null): string {
   const context = activeCharter
-    ? `Active Charter: id=${activeCharter.id}, title="${activeCharter.title}", allow="${activeCharter.autonomy.allow[0] ?? ""}", require_human="${activeCharter.autonomy.require_human[0] ?? ""}".\n`
-    : "Active Charter: none yet.\n";
+    ? `Active rulebook: "${activeCharter.title}" (owner: ${activeCharter.owner.role}, allowed: "${activeCharter.autonomy.allow[0] ?? ""}", needs human: "${activeCharter.autonomy.require_human[0] ?? ""}").\n`
+    : "Active rulebook: none yet.\n";
   return `${context}Visitor message: ${message}`;
 }
 
@@ -175,7 +175,7 @@ async function callWorkersAi(params: {
         { role: "user", content: buildUserPrompt(params.message, params.activeCharter) },
       ],
       max_tokens: MAX_LLM_OUTPUT_TOKENS,
-      temperature: 0.1,
+      temperature: 0.2,
       response_format: { type: "json_object" },
     });
 
@@ -187,7 +187,6 @@ async function callWorkersAi(params: {
       if (typeof rec.response === "string") {
         return { ok: true, text: rec.response };
       }
-      // OpenAI-compatible choices shape (newer Workers AI models)
       if (Array.isArray(rec.choices) && rec.choices[0] && typeof rec.choices[0] === "object") {
         const msg = (rec.choices[0] as Record<string, unknown>).message as Record<string, unknown> | undefined;
         if (msg && typeof msg.content === "string") {
@@ -233,7 +232,7 @@ async function callDeepInfra(params: {
           { role: "user", content: buildUserPrompt(params.message, params.activeCharter) },
         ],
         max_tokens: MAX_LLM_OUTPUT_TOKENS,
-        temperature: 0.1,
+        temperature: 0.2,
         response_format: { type: "json_object" },
       }),
     });
