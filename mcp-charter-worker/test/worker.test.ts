@@ -350,7 +350,7 @@ describe("MCP prompts/list and prompts/get (setup_charter)", () => {
     assertNoForbiddenWords(JSON.stringify(prompt), "prompts/list");
   });
 
-  test("prompts/get renders setup_charter for default and all 5 domains with human guardrail and zero forbidden words", async () => {
+  test("prompts/get renders setup_charter for default and all 6 domains with human guardrail and zero forbidden words", async () => {
     const domains: Array<string | undefined> = [undefined, ...CHARTER_DOMAINS];
     for (const domain of domains) {
       const { response, json } = await postMcp({
@@ -413,7 +413,7 @@ describe("MCP tools/list and charter_template", () => {
     }
   });
 
-  test("charter_template works across all 5 domains, supports G4 signing auto-enable, and YAML round-trips to identical digest", async () => {
+  test("charter_template works across all 6 domains, supports G4 signing auto-enable, and YAML round-trips to identical digest", async () => {
     for (const domain of CHARTER_DOMAINS) {
       const { json } = await postMcp({
         jsonrpc: "2.0",
@@ -510,6 +510,30 @@ describe("MCP tools/list and charter_template", () => {
     assert.equal(invalidOverride.json?.result.structuredContent.valid, false);
     assert.ok(invalidOverride.json?.result.structuredContent.errors.length >= 1);
     assertNoForbiddenWords(toolContentText(invalidOverride.json?.result), "charter_template invalid");
+  });
+
+  test("charter_template supports devfactory.release-guard with git_ci_release_ledger and hold_for_human", async () => {
+    const devTpl = await postMcp({
+      jsonrpc: "2.0",
+      id: "tpl-devfactory-g3",
+      method: "tools/call",
+      params: {
+        name: "charter_template",
+        arguments: { domain: "devfactory", target_level: "G3" },
+      },
+    });
+    const res = devTpl.json?.result;
+    assert.equal(res.isError, false);
+    assert.equal(res.structuredContent.domain, "devfactory");
+    assert.equal(res.structuredContent.id, "devfactory.release-guard");
+    assert.equal(res.structuredContent.target_level, "G3");
+    assertNoForbiddenWords(toolContentText(res), "devfactory charter_template text");
+    assertNoForbiddenWords(JSON.stringify(res.structuredContent), "devfactory charter_template data");
+
+    const parsed = parseYaml(res.structuredContent.yaml) as Record<string, any>;
+    assert.equal(parsed.action.system_of_record, "git_ci_release_ledger");
+    assert.equal(parsed.autonomy.on_unknown_outcome, "hold_for_human");
+    assert.equal(parsed.modules.privacy.block_secret_egress, true);
   });
 });
 
@@ -693,7 +717,7 @@ describe("strict YAML 1.2 subset parser edge cases", () => {
 // ---------------------------------------------------------------------------
 
 describe("charter_explain executive summary and invalid refusal", () => {
-  test("renders all 8 executive sections with zero forbidden words across all 5 domain templates", async () => {
+  test("renders all 8 executive sections with zero forbidden words across all 6 domain templates", async () => {
     const requiredHeadings = [
       "## Owner",
       "## Allowed Action",

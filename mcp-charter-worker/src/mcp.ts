@@ -142,7 +142,7 @@ export function listPrompts(): Array<Record<string, unknown>> {
         {
           name: "domain",
           description:
-            "Optional workflow domain starter: secops, payments, commerce, markets, or general.",
+            "Optional workflow domain starter: secops, devfactory, payments, commerce, markets, or general.",
           required: false,
         },
       ],
@@ -157,7 +157,7 @@ export function listTools(): Array<Record<string, unknown>> {
       name: "charter_template",
       title: "Draft a Geometer Charter",
       description:
-        "Draft a valid, ready-to-customize geometer.charter/1 YAML template, canonical JSON, SHA-256 digest, and field guide for a workflow domain (secops, payments, commerce, markets, or general). Stateless and read-only.",
+        "Draft a valid, ready-to-customize geometer.charter/1 YAML template, canonical JSON, SHA-256 digest, and field guide for a workflow domain (secops, devfactory, payments, commerce, markets, or general). Stateless and read-only.",
       inputSchema: {
         type: "object",
         properties: {
@@ -482,7 +482,7 @@ function getPrompt(params: Record<string, unknown>): Record<string, unknown> {
 export function renderSetupCharterPrompt(domain?: CharterDomain): Record<string, unknown> {
   const domainHint = domain
     ? `Selected domain starter: \`${domain}\`.`
-    : "Select the closest domain starter (`secops`, `payments`, `commerce`, `markets`, or `general`) based on the person's workflow.";
+    : "Select the closest domain starter (`secops`, `devfactory`, `payments`, `commerce`, `markets`, or `general`) based on the person's workflow.";
 
   const text = [
     "# Geometer Charter Setup Wizard (`geometer.charter/1`)",

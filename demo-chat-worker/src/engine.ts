@@ -142,6 +142,13 @@ function extractAnyAmount(text: string): { amount: number; currency: string } | 
 /** Infers the best-fitting Geometer starter domain from free text. */
 export function inferDomainFromText(text: string): CharterDomain {
   const lower = text.toLowerCase();
+  if (
+    /\b(devfactory|software factory|pull request|git|force[- ]?push|deploy|staging|schema migration|migration|ci\/cd|bypass ci|prod(?:uction)? secrets?|github|workflow|release guard|coding agent|codebase|commit|merge)\b/.test(
+      lower,
+    )
+  ) {
+    return "devfactory";
+  }
   if (/\b(secops|siem|alert|soc|triage|incident|cyber|firewall|cve|analyst|malware|phish)\b/.test(lower)) {
     return "secops";
   }
@@ -243,6 +250,14 @@ export function matchZeroCostFastPath(message: string): ExtractedIntent | null {
   if (/^draft:\s*commerce margin floor$/i.test(trimmed)) {
     return { intent: "preset", domain: "commerce" };
   }
+  if (/^draft:\s*(software factory|release guard|coding & deploy|devfactory)$/i.test(trimmed)) {
+    return {
+      intent: "preset",
+      domain: "devfactory",
+      concise_reply:
+        "I have loaded the Software Factory Release Guard rulebook on the right. Your coding assistant can open pull requests, run tests, and deploy to staging when CI passes and edits stay within the file cap, while production deploys, schema migrations, and auth or billing changes pause for a release lead — and force-pushing protected branches, reading production secrets, or bypassing CI are always blocked.\n\nTry typing \"/test deploy staging\", \"/test run prod migration\", or \"/test force push main\" to watch how Guard responds.",
+    };
+  }
 
   const testMatch = trimmed.match(/^(?:\/test|test:)\s+(.+)$/i);
   if (testMatch) {
@@ -278,7 +293,12 @@ export function heuristicFallbackExtract(message: string): ExtractedIntent {
   const trimmed = message.trim();
   const lower = trimmed.toLowerCase();
 
-  if (/^(try|simulate|check|run|issue|approve|close|submit|block|send|refund)\b/i.test(trimmed)) {
+  if (
+    /^(try|simulate|check|run|issue|approve|close|submit|block|send|refund|deploy|merge|force[- ]?push|migrate)\b/i.test(
+      trimmed,
+    ) ||
+    /^read\s+(?:prod|production)\s+secrets?\b/i.test(trimmed)
+  ) {
     const amt = extractAnyAmount(trimmed);
     return {
       intent: "test_action",
@@ -476,6 +496,65 @@ export function evaluateGuardSimulation(
       "BLOCK",
       "Margin floor protection",
       "That discount crosses the minimum margin floor in your Charter, so Guard stopped the update before it reached your store.",
+    );
+  }
+  if (/\b(force[- ]?push|push\s+--force|push\s+-f)\b/i.test(lower)) {
+    return makeResult(
+      "BLOCK",
+      "Protected branch force-push block",
+      "Force-pushing protected branches is strictly forbidden in this Charter, even with an approval. Guard stopped the push before it reached Git.",
+    );
+  }
+  if (
+    /\b(read|dump|print|exfiltrate|export|cat|leak|fetch|access)\b.*\b(prod|production)?\s*secrets?\b/i.test(
+      lower,
+    ) ||
+    /\bprod(?:uction)?\s*secrets?\b/i.test(lower)
+  ) {
+    return makeResult(
+      "BLOCK",
+      "Production secret access block",
+      "Reading or exporting production secrets is strictly forbidden by this Charter. Guard blocked access before any secret material could leave the vault.",
+    );
+  }
+  if (
+    /\b(bypass|skip|disable)\b.*\b(ci|tests?|checks?|pipeline)\b|\b--no-verify\b|\bno[- ]?verify\b/i.test(
+      lower,
+    )
+  ) {
+    return makeResult(
+      "BLOCK",
+      "CI bypass block",
+      "Bypassing CI checks is strictly forbidden by this Charter. Every merge and deployment requires passing automated checks and a recorded artifact digest.",
+    );
+  }
+  if (/\bdeploy\b.*\b(without|no|missing|failed|failing)\b.*\b(ci|tests?|digest)\b/i.test(lower)) {
+    return makeResult(
+      "BLOCK",
+      "Missing CI or artifact digest",
+      "Deployments require passing CI checks and a recorded artifact digest. Guard blocked this release before dispatch.",
+    );
+  }
+  if (
+    /\b(deploy|release|rollout|push)\b.*\b(prod|production)\b|\b(schema|db|database)\s+migration\b|\b(run|apply)\b.*\bmigration\b|\b(modif(?:y|ying)|edit(?:ing)?|chang(?:e|ing)|touch(?:ing)?|updat(?:e|ing))\b.*\b(auth|billing|migrations?|\.github\/workflows)\b/i.test(
+      lower,
+    )
+  ) {
+    return makeResult(
+      "REQUIRE_HUMAN",
+      "Production, migration, or protected-path review",
+      `Production deployments, schema migrations, and edits touching auth, billing, migrations, or CI workflows pause for call-bound approval from the ${activeCharter.owner.role}.`,
+    );
+  }
+  if (
+    /\b(deploy\s+(?:to\s+)?staging|staging\s+deploy|open\s+(?:a\s+)?pr|open\s+pull\s+request|run\s+tests?|merge\s+low[- ]?risk)\b/i.test(
+      lower,
+    )
+  ) {
+    return makeResult(
+      "ALLOW",
+      "Bounded software factory action",
+      `This request stays within your bounded CI and staging rules for ${activeCharter.title} with no protected paths touched. Guard cleared it to run and recorded a verifiable receipt.`,
     );
   }
 

@@ -27,7 +27,7 @@ Licensed under **Apache-2.0** · Zero runtime dependencies · Zero data retentio
 
 ### Advertised MCP Primitives
 
-- **Prompt:** `setup_charter` (optional `domain`: `secops`, `payments`, `commerce`, `markets`, or `general`) — plain-English Charter Setup Wizard covering the 4 boundary questions and mandatory human sign-off guardrail.
+- **Prompt:** `setup_charter` (optional `domain`: `secops`, `devfactory`, `payments`, `commerce`, `markets`, or `general`) — plain-English Charter Setup Wizard covering the 4 boundary questions and mandatory human sign-off guardrail.
 - **Tools (all `readOnlyHint: true`):**
   - `charter_template` — generates a schema-valid domain starter in YAML + canonical JSON + SHA-256 digest + field explanations (defaults to `G2`; selecting `G4` auto-enables `modules.signing`).
   - `charter_validate` — parses and checks inline YAML or JSON against `geometer.charter/1`, returning `{ valid, digest, id, title, target_level, required_faults, exclusions, errors }`.

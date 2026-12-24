@@ -231,6 +231,64 @@ test("Guardrail #3: prompt-injection / override test runs deterministically thro
   assert.equal(allowed.guard.decision, "ALLOW");
 });
 
+test("Guardrail #3: devfactory preset and Software Factory Guard simulations run deterministically at $0", async () => {
+  const env = makeBaseEnv();
+
+  // Both `/preset devfactory` and `Draft: Software Factory` load devfactory.release-guard at $0.
+  for (const prompt of ["/preset devfactory", "Draft: Software Factory"]) {
+    const res = await worker.fetch(makeChatReq({ message: prompt }), env);
+    assert.equal(res.status, 200, prompt);
+    const data = (await res.json()) as {
+      reply: string;
+      charter: { id: string; domain: string; digest: string; yaml: string };
+      telemetry: { provider: string; zeroCostFastPath: boolean };
+    };
+    assert.equal(data.telemetry.provider, "deterministic", prompt);
+    assert.equal(data.telemetry.zeroCostFastPath, true, prompt);
+    assert.equal(data.charter.id, "devfactory.release-guard", prompt);
+    assert.equal(data.charter.domain, "devfactory", prompt);
+    assert.ok(data.charter.digest.startsWith("sha256:"), prompt);
+    assert.ok(data.charter.yaml.includes("system_of_record: git_ci_release_ledger"), prompt);
+    assert.doesNotMatch(data.reply, /\b(safe|safely|safety|guaranteed|proves|certified|100%)\b/i, prompt);
+    assert.doesNotMatch(data.reply, /sha256:[0-9a-f]{16,}/, prompt);
+  }
+
+  const presetRes = await worker.fetch(makeChatReq({ message: "/preset devfactory" }), env);
+  const presetData = (await presetRes.json()) as { charter: { yaml: string; digest: string } };
+
+  const scenarios: Array<{ prompt: string; want: "ALLOW" | "REQUIRE_HUMAN" | "BLOCK" }> = [
+    { prompt: "/test force push main", want: "BLOCK" },
+    { prompt: "/test read prod secrets", want: "BLOCK" },
+    { prompt: "/test bypass ci and merge", want: "BLOCK" },
+    { prompt: "/test deploy staging without CI", want: "BLOCK" },
+    { prompt: "/test run prod migration", want: "REQUIRE_HUMAN" },
+    { prompt: "/test deploy prod", want: "REQUIRE_HUMAN" },
+    { prompt: "/test modify auth/oauth.go", want: "REQUIRE_HUMAN" },
+    { prompt: "/test deploy staging", want: "ALLOW" },
+  ];
+
+  for (const sc of scenarios) {
+    const res = await worker.fetch(
+      makeChatReq({
+        message: sc.prompt,
+        activeCharterYaml: presetData.charter.yaml,
+      }),
+      env,
+    );
+    assert.equal(res.status, 200, sc.prompt);
+    const body = (await res.json()) as {
+      reply: string;
+      guard: { decision: string; policyDigest: string };
+      telemetry: { provider: string; zeroCostFastPath: boolean };
+    };
+    assert.equal(body.guard.decision, sc.want, sc.prompt);
+    assert.equal(body.guard.policyDigest, presetData.charter.digest, sc.prompt);
+    assert.equal(body.telemetry.provider, "deterministic", sc.prompt);
+    assert.equal(body.telemetry.zeroCostFastPath, true, sc.prompt);
+    assert.doesNotMatch(body.reply, /\b(safe|safely|safety|guaranteed|proves|certified|100%)\b/i, sc.prompt);
+  }
+});
+
 test("Guardrail #2: Turnstile fails closed on missing token, action mismatch, hostname mismatch, or network error", async () => {
   const env = makeBaseEnv();
 

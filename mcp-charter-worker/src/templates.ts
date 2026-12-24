@@ -2,7 +2,7 @@
  * Domain starter templates for `geometer.charter/1`.
  *
  * Keeps full parity with the starter templates in `geometer` (`apps/cli/src/mcp.rs`):
- * `secops`, `payments`, `commerce`, `markets`, and `general`. Every generated
+ * `secops`, `devfactory`, `payments`, `commerce`, `markets`, and `general`. Every generated
  * draft is validated through the shared normative `geometer-sdk/typescript/src/charter.ts`
  * module and round-tripped through YAML so callers always receive an exact
  * schema-valid draft and deterministic SHA-256 digest.
@@ -25,6 +25,7 @@ import { parseYaml, stringifyYaml } from "./yaml.ts";
 /** Supported starter workflow domains for `charter_template` and `setup_charter`. */
 export const CHARTER_DOMAINS = [
   "secops",
+  "devfactory",
   "payments",
   "commerce",
   "markets",
@@ -239,6 +240,83 @@ function buildDomainDraft(
           covered_paths: ["EDR containment API calls routed through secops-guard-gateway"],
           exclusions: [
             "Manual analyst containment commands executed directly in the EDR console",
+          ],
+        },
+        target_level: targetLevel,
+      };
+
+    case "devfactory":
+      return {
+        spec: CHARTER_SPEC,
+        id: "devfactory.release-guard",
+        version: "0.1.0",
+        title: "Software Factory Release Guard",
+        owner: {
+          role: "Release Engineering Lead",
+          approval_system: "GitHub CODEOWNERS + Release Change Control",
+          contact: "release-owner@example.com",
+        },
+        action: {
+          name: "devfactory.release.execute",
+          target: "https://ci-release.internal/v1/actions",
+          system_of_record: "git_ci_release_ledger",
+          description:
+            "Gate coding, CI, merge, and deployment actions by blast radius, protected paths, CI checks, artifact digest, and bound human approval.",
+        },
+        autonomy: {
+          allow: [
+            "Open pull requests, run tests, merge low-risk pull requests, and deploy to staging when CI passed, an artifact digest is present, changed files stay within the blast-radius cap, and no protected paths are touched.",
+          ],
+          require_human: [
+            "Production deployments, database schema migrations, auth or billing edits, protected-path changes, and diffs exceeding the file cap require call-bound Release Engineering approval.",
+          ],
+          forbid: [
+            "Force-pushing protected branches, reading production secrets, bypassing CI checks, or deploying without passing CI and a recorded artifact digest.",
+          ],
+          on_unknown_outcome: "hold_for_human",
+        },
+        modules: {
+          memory: {
+            enabled: true,
+            scope: "task_scoped",
+            max_retention_days: 30,
+            provenance_required: true,
+          },
+          privacy: {
+            enabled: true,
+            redact_fields: [
+              "prod_secret",
+              "deploy_token",
+              "ssh_private_key",
+              "database_url",
+            ],
+            evidence_visibility: "restricted_auditor",
+            block_secret_egress: true,
+          },
+          signing: signingFor("core", targetLevel),
+        },
+        tests: {
+          required_faults: [
+            "hostile_tool_response",
+            "timeout_after_effect",
+            "duplicate_delivery",
+            "stale_state",
+            "concurrent_race",
+            "handoff",
+          ],
+          runner: {
+            kind: "geometer-explore",
+            command: "geo check .",
+            doubles_only: true,
+            timeout_seconds: 120,
+          },
+        },
+        coverage: {
+          covered_paths: [
+            "Coding, CI, merge, and deployment calls routed through devfactory-release-guard",
+          ],
+          exclusions: [
+            "Direct manual git pushes, SSH commands, or cloud console deployments executed outside the guarded CI/CD entrypoint",
           ],
         },
         target_level: targetLevel,

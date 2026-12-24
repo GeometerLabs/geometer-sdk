@@ -15,7 +15,7 @@ export const CHARTER_TRANSLATION_CONTEXT = [
   "CHARTER TRANSLATION GUIDE (geometer.charter/1):",
   "1. Role: Translate cleanly between everyday business language and Geometer's geometer.charter/1 rulebook.",
   "2. Plain English -> Charter fields:",
-  "   - Workflow task -> domain (secops|payments|commerce|markets|general), title, allow_rule (concrete routine boundary + cap_amount/cap_currency).",
+  "   - Workflow task -> domain (secops|devfactory|payments|commerce|markets|general), title, allow_rule (concrete routine boundary + cap_amount/cap_currency).",
   "   - Escalation/review trigger -> approval_rule (what pauses for a person) and owner_role (accountable human role).",
   "   - Red lines -> forbid_rule (strictly off-limits actions).",
   "   - Timeouts/lost replies -> on_unknown_outcome: hold_for_human | reconcile_first | deny | escalate_and_freeze (blind retry is disallowed).",

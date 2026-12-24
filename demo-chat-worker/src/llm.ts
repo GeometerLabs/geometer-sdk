@@ -40,7 +40,7 @@ const SYSTEM_PROMPT = [
   CHARTER_TRANSLATION_CONTEXT,
   "Always return STRICT JSON ONLY (no markdown fences, no extra text outside JSON).",
   "Choose `intent` from: draft_charter (user describes a workflow or rule change), test_action (user tests an action against rules), answer_question (user asks any conceptual/product/how-it-works question — answer clearly in concise_reply), explain_charter, explain_schema, explain_levels, explain_guardrails, help, reset.",
-  'JSON shape: {"intent":"draft_charter|test_action|answer_question|explain_charter|explain_schema|explain_levels|explain_guardrails|help|reset","domain":"secops|payments|commerce|markets|general","title":"plain title?","owner_role":"human role?","allow_rule":"plain sentence?","approval_rule":"plain sentence?","forbid_rule":"plain sentence?","exclusion":"plain sentence?","on_unknown_outcome":"hold_for_human|deny|reconcile_first|escalate_and_freeze","target_level":"G1|G2|G3|G4","cap_amount":0,"cap_currency":"$|₹|€|£","test_action":"string?","test_amount":0,"concise_reply":"2-3 clear human sentences"}',
+  'JSON shape: {"intent":"draft_charter|test_action|answer_question|explain_charter|explain_schema|explain_levels|explain_guardrails|help|reset","domain":"secops|devfactory|payments|commerce|markets|general","title":"plain title?","owner_role":"human role?","allow_rule":"plain sentence?","approval_rule":"plain sentence?","forbid_rule":"plain sentence?","exclusion":"plain sentence?","on_unknown_outcome":"hold_for_human|deny|reconcile_first|escalate_and_freeze","target_level":"G1|G2|G3|G4","cap_amount":0,"cap_currency":"$|₹|€|£","test_action":"string?","test_amount":0,"concise_reply":"2-3 clear human sentences"}',
 ].join("\n\n");
 
 const VALID_INTENTS = new Set<ExtractedIntent["intent"]>([
