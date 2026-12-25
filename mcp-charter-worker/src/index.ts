@@ -157,7 +157,15 @@ function handleDiscovery(method: string, path: string): Response {
       protocol_versions: [...MCP_PROTOCOL_VERSIONS],
       capabilities: {
         prompts: ["setup_charter"],
-        tools: ["charter_template", "charter_validate", "charter_explain"],
+        tools: [
+          "charter_template",
+          "charter_validate",
+          "charter_explain",
+          "plugin_catalog",
+          "plugin_compose",
+          "handoff_preview",
+        ],
+        resources: ["ui://geometer/line-hud"],
       },
       stateless: true,
       data_retention: "none",

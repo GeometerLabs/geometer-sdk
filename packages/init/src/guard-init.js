@@ -55,6 +55,7 @@ export function formatInitHelp() {
     "  npx @geometer/init                                 Wrap local MCP servers via `geo` (interactive)",
     "  npx @geometer/init --from <review-bundle-dir>      Import a Workflow Review bundle into .geometer-guard/",
     "  npx @geometer/init guard <command> [options]       Run unified Enterprise Guard commands",
+    "  npx @geometer/init plugins <list|combos|install>   Browse or compose Geometer plugins & combined modules",
     "",
     "Guard Commands:",
     "  guard init --from <dir> [--out <dir>] [--force]    Validate Charter and scaffold .geometer-guard/",

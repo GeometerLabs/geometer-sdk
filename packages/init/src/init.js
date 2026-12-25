@@ -7,6 +7,7 @@ import { createInterface } from "node:readline/promises";
 import { spawnSync } from "node:child_process";
 import { delimiter, join } from "node:path";
 import { formatInitHelp, runGuardCommand } from "./guard-init.js";
+import { runPluginsCommand } from "./plugins-init.js";
 
 /** Geometer's own release URL; the same one the install guide (docs/user/install.md) uses. */
 export const INSTALL_URL = "https://geometer.dev/install.sh";
@@ -75,6 +76,9 @@ export async function run(io = {}) {
     }
     if (first === "guard") {
       return runGuardCommand(rest, { cwd, env, out, err });
+    }
+    if (first === "plugins" || first === "plugin") {
+      return runPluginsCommand(rest, { cwd, env, out, err });
     }
     if (first === "--from" || argv.includes("--from")) {
       return runGuardCommand(["init", ...argv], { cwd, env, out, err });

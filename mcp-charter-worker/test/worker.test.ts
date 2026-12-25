@@ -113,7 +113,11 @@ describe("HTTP routing, discovery, health, and CORS", () => {
       "charter_template",
       "charter_validate",
       "charter_explain",
+      "plugin_catalog",
+      "plugin_compose",
+      "handoff_preview",
     ]);
+    assert.deepEqual(body.capabilities.resources, ["ui://geometer/line-hud"]);
   });
 
   test("GET /health reports stateless zero-retention readiness", async () => {
@@ -193,6 +197,7 @@ describe("MCP Streamable HTTP lifecycle and JSON-RPC errors", () => {
       assert.deepEqual(json?.result.capabilities, {
         tools: {},
         prompts: { listChanged: false },
+        resources: { listChanged: false },
       });
       assert.equal(json?.result.instructions, MCP_INSTRUCTIONS);
       assertNoForbiddenWords(json?.result.instructions, "initialize instructions");
@@ -243,7 +248,7 @@ describe("MCP Streamable HTTP lifecycle and JSON-RPC errors", () => {
     const unknownMethod = await postMcp({
       jsonrpc: "2.0",
       id: 99,
-      method: "resources/list",
+      method: "sampling/createMessage",
     });
     assert.equal(unknownMethod.response.status, 200);
     assert.equal(unknownMethod.json?.id, 99);
@@ -395,7 +400,7 @@ describe("MCP prompts/list and prompts/get (setup_charter)", () => {
 // ---------------------------------------------------------------------------
 
 describe("MCP tools/list and charter_template", () => {
-  test("tools/list advertises all 3 read-only charter tools with zero forbidden words", async () => {
+  test("tools/list advertises all 6 read-only charter and plugin tools with zero forbidden words", async () => {
     const { response, json } = await postMcp({
       jsonrpc: "2.0",
       id: 1,
@@ -405,12 +410,82 @@ describe("MCP tools/list and charter_template", () => {
     const tools: Array<Record<string, any>> = json?.result.tools;
     assert.deepEqual(
       tools.map((t) => t.name),
-      ["charter_template", "charter_validate", "charter_explain"],
+      [
+        "charter_template",
+        "charter_validate",
+        "charter_explain",
+        "plugin_catalog",
+        "plugin_compose",
+        "handoff_preview",
+      ],
     );
     for (const tool of tools) {
       assert.equal(tool.annotations.readOnlyHint, true, `${tool.name} must set readOnlyHint: true`);
       assertNoForbiddenWords(JSON.stringify(tool), `tools/list (${tool.name})`);
     }
+  });
+
+  test("plugin_catalog, plugin_compose, handoff_preview, and ui://geometer/line-hud work statelessly with zero forbidden words", async () => {
+    const cat = await postMcp({
+      jsonrpc: "2.0",
+      id: "cat-1",
+      method: "tools/call",
+      params: { name: "plugin_catalog", arguments: {} },
+    });
+    assert.equal(cat.response.status, 200);
+    assert.equal(cat.json?.result.structuredContent.plugin_count, 10);
+    assert.equal(cat.json?.result.structuredContent.combo_count, 4);
+    assertNoForbiddenWords(JSON.stringify(cat.json), "plugin_catalog");
+
+    const comp = await postMcp({
+      jsonrpc: "2.0",
+      id: "comp-1",
+      method: "tools/call",
+      params: {
+        name: "plugin_compose",
+        arguments: { selection: ["combo.active-oversight", "pr-assumption-lens"] },
+      },
+    });
+    assert.equal(comp.response.status, 200);
+    assert.equal(comp.json?.result.isError, false);
+    assert.equal(comp.json?.result.structuredContent.active_plugins.length, 4);
+    assert.match(comp.json?.result.structuredContent.digest, /^sha256:[0-9a-f]{64}$/);
+    assertNoForbiddenWords(JSON.stringify(comp.json), "plugin_compose");
+
+    const preview = await postMcp({
+      jsonrpc: "2.0",
+      id: "prev-1",
+      method: "tools/call",
+      params: {
+        name: "handoff_preview",
+        arguments: {
+          action_summary: "Isolate production database host",
+          selection: ["combo.active-oversight"],
+          anchored_facts: ["host=db-prod-02"],
+          assumptions: ["assumed_maintenance_window"],
+          irreversible: true,
+          rapid_streak_count: 6,
+        },
+      },
+    });
+    assert.equal(preview.response.status, 200);
+    assert.equal(preview.json?.result.structuredContent.place, "waits_for_person");
+    assert.equal(preview.json?.result.structuredContent.consequence_prompt_required, true);
+    assertNoForbiddenWords(JSON.stringify(preview.json), "handoff_preview");
+
+    const resList = await postMcp({ jsonrpc: "2.0", id: "res-1", method: "resources/list" });
+    assert.equal(resList.json?.result.resources.length, 1);
+    assert.equal(resList.json?.result.resources[0].uri, "ui://geometer/line-hud");
+    assertNoForbiddenWords(JSON.stringify(resList.json), "resources/list");
+
+    const resRead = await postMcp({
+      jsonrpc: "2.0",
+      id: "res-2",
+      method: "resources/read",
+      params: { uri: "ui://geometer/line-hud" },
+    });
+    assert.equal(resRead.json?.result.contents[0].mimeType, "text/html;profile=mcp-app");
+    assertNoForbiddenWords(JSON.stringify(resRead.json), "resources/read");
   });
 
   test("charter_template works across all 6 domains, supports G4 signing auto-enable, and YAML round-trips to identical digest", async () => {

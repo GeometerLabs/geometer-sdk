@@ -23,7 +23,14 @@ import {
   normalizeDomain,
   type CharterDomain,
 } from "./templates.ts";
-import { parseCharterDocument } from "./yaml.ts";
+import { parseCharterDocument, stringifyYaml } from "./yaml.ts";
+import {
+  PLUGINS,
+  PLUGIN_COMBOS,
+  composePluginBundle,
+  previewHandoffDecision,
+  renderLineHudHtml,
+} from "../../plugins/src/index.ts";
 
 /** MCP protocol versions accepted by this server, newest first. */
 export const MCP_PROTOCOL_VERSIONS = [
@@ -249,6 +256,150 @@ export function listTools(): Array<Record<string, unknown>> {
         openWorldHint: false,
       },
     },
+    {
+      name: "plugin_catalog",
+      title: "List Geometer Plugins & Combined Modules",
+      description:
+        "List all 10 standalone Legible Agency plugins and 4 pre-built combined modules (plugin combos), including supported ecosystems and install commands. Stateless and read-only.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          category: {
+            type: "string",
+            enum: ["delegation", "engineering", "research", "mastery", "embodied"],
+            description: "Optional category filter for standalone plugins.",
+          },
+        },
+        required: [],
+        additionalProperties: false,
+      },
+      annotations: {
+        title: "List Geometer Plugins & Combined Modules",
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    {
+      name: "plugin_compose",
+      title: "Compose Plugins into a Charter Bundle",
+      description:
+        "Combine one or more standalone plugin IDs or pre-built combo IDs (such as combo.active-oversight or combo.software-factory) into a schema-checked geometer.charter/1 YAML, canonical JSON, SHA-256 digest, and MCP client config. Stateless and read-only.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          selection: {
+            type: "array",
+            items: { type: "string" },
+            minItems: 1,
+            description:
+              "List of plugin IDs or pre-built combo IDs to combine into one module.",
+          },
+          owner_role: {
+            type: "string",
+            description: "Optional accountable human owner role.",
+          },
+          owner_contact: {
+            type: "string",
+            description: "Optional accountable human owner contact email or handle.",
+          },
+          target_level: {
+            type: "string",
+            enum: ["G1", "G2", "G3", "G4"],
+            description: "Optional target Geometer Assurance Level (default: G3).",
+          },
+        },
+        required: ["selection"],
+        additionalProperties: false,
+      },
+      annotations: {
+        title: "Compose Plugins into a Charter Bundle",
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      _meta: {
+        ui: {
+          resourceUri: "ui://geometer/line-hud",
+        },
+      },
+    },
+    {
+      name: "handoff_preview",
+      title: "Preview Action Place on the Line",
+      description:
+        "Evaluate where a proposed action lands on Geometer's three-place line (goes_ahead, waits_for_person, or stopped) across selected plugins, separating anchored facts from agent assumptions and open unknowns. Stateless and read-only.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          action_summary: {
+            type: "string",
+            description: "Short plain-English description of the proposed action.",
+          },
+          selection: {
+            type: "array",
+            items: { type: "string" },
+            description: "Optional plugin or combo IDs to apply (default: legible-handoff).",
+          },
+          anchored_facts: {
+            type: "array",
+            items: { type: "string" },
+            description: "Checked facts backed by world or observation digests.",
+          },
+          assumptions: {
+            type: "array",
+            items: { type: "string" },
+            description: "Unchecked agent assumptions or defaults.",
+          },
+          unknowns: {
+            type: "array",
+            items: { type: "string" },
+            description: "Missing prior outcomes or preconditions.",
+          },
+          irreversible: {
+            type: "boolean",
+            description: "Whether the action produces an external effect that cannot be undone automatically.",
+          },
+          rapid_streak_count: {
+            type: "number",
+            description: "Count of consecutive rapid approvals by the reviewer.",
+          },
+          unaided_drills_completed: {
+            type: "number",
+            description: "Count of unaided fault drills completed by the reviewer.",
+          },
+        },
+        required: ["action_summary"],
+        additionalProperties: false,
+      },
+      annotations: {
+        title: "Preview Action Place on the Line",
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      _meta: {
+        ui: {
+          resourceUri: "ui://geometer/line-hud",
+        },
+      },
+    },
+  ];
+}
+
+/** Returns the read-only MCP App UI resource catalog advertised by `resources/list`. */
+export function listResources(): Array<Record<string, unknown>> {
+  return [
+    {
+      uri: "ui://geometer/line-hud",
+      name: "Geometer Draw-the-Line HUD",
+      description:
+        "Interactive three-place boundary HUD showing pre-built combined plugin modules, anchored facts, and agent assumptions.",
+      mimeType: "text/html;profile=mcp-app",
+    },
   ];
 }
 
@@ -357,6 +508,7 @@ export function handleMcpRequest(
               capabilities: {
                 tools: {},
                 prompts: { listChanged: false },
+                resources: { listChanged: false },
               },
               serverInfo: { ...SERVER_INFO },
               instructions: MCP_INSTRUCTIONS,
@@ -408,6 +560,40 @@ export function handleMcpRequest(
         return {
           status: 200,
           body: { jsonrpc: "2.0", id, result: callResult },
+          protocolVersion: defaultVersion,
+          rpcMethod: method,
+        };
+      }
+
+      case "resources/list":
+        return {
+          status: 200,
+          body: { jsonrpc: "2.0", id, result: { resources: listResources() } },
+          protocolVersion: defaultVersion,
+          rpcMethod: method,
+        };
+
+      case "resources/read": {
+        const p = requireRecordParams(params, "resources/read");
+        const uri = typeof p.uri === "string" ? p.uri.trim() : "";
+        if (uri !== "ui://geometer/line-hud") {
+          throw new RpcError(-32602, `Unknown resource URI: ${uri || "(empty)"}`);
+        }
+        return {
+          status: 200,
+          body: {
+            jsonrpc: "2.0",
+            id,
+            result: {
+              contents: [
+                {
+                  uri: "ui://geometer/line-hud",
+                  mimeType: "text/html;profile=mcp-app",
+                  text: renderLineHudHtml(),
+                },
+              ],
+            },
+          },
           protocolVersion: defaultVersion,
           rpcMethod: method,
         };
@@ -549,8 +735,184 @@ function callTool(params: Record<string, unknown>): ToolCallResult {
       return handleCharterValidate(rawArgs);
     case "charter_explain":
       return handleCharterExplain(rawArgs);
+    case "plugin_catalog":
+      return handlePluginCatalog(rawArgs);
+    case "plugin_compose":
+      return handlePluginCompose(rawArgs);
+    case "handoff_preview":
+      return handleHandoffPreview(rawArgs);
     default:
       throw new RpcError(-32602, `Unknown tool: ${name || "(empty)"}`);
+  }
+}
+
+function handlePluginCatalog(args: Record<string, unknown>): ToolCallResult {
+  for (const key of Object.keys(args)) {
+    if (key !== "category") {
+      throw new RpcError(-32602, `Unknown argument '${key}' for plugin_catalog`);
+    }
+  }
+  const category = args.category;
+  if (category !== undefined && typeof category !== "string") {
+    throw new RpcError(-32602, "Argument 'category' for plugin_catalog must be a string");
+  }
+  const filtered =
+    typeof category === "string" && category.trim().length > 0
+      ? PLUGINS.filter((p) => p.category === category.trim())
+      : [...PLUGINS];
+
+  const lines = [
+    `Geometer Plugin Catalog: ${filtered.length} standalone plugin(s), ${PLUGIN_COMBOS.length} pre-built combined module(s).`,
+    "Pre-built combined modules:",
+    ...PLUGIN_COMBOS.map((c) => `- ${c.id} (${c.name}): ${c.pluginIds.join(" + ")}`),
+    "Standalone plugins:",
+    ...filtered.map((p) => `- ${p.id} (${p.name}) [${p.surfaces.join(", ")}]: ${p.tagline}`),
+    "Next: call plugin_compose with any combo ID or list of plugin IDs to generate a composed geometer.charter/1 bundle.",
+  ];
+  const summary = lines.join("\n");
+
+  return {
+    content: [{ type: "text", text: summary }],
+    structuredContent: {
+      summary,
+      plugin_count: filtered.length,
+      combo_count: PLUGIN_COMBOS.length,
+      combos: PLUGIN_COMBOS.map((c) => ({
+        id: c.id,
+        name: c.name,
+        tagline: c.tagline,
+        plugin_ids: [...c.pluginIds],
+        install_command: c.installCommand,
+      })),
+      plugins: filtered.map((p) => ({
+        id: p.id,
+        name: p.name,
+        category: p.category,
+        tagline: p.tagline,
+        surfaces: [...p.surfaces],
+        install_command: p.installCommand,
+      })),
+    },
+    isError: false,
+  };
+}
+
+function handlePluginCompose(args: Record<string, unknown>): ToolCallResult {
+  const allowed = new Set(["selection", "owner_role", "owner_contact", "target_level"]);
+  for (const key of Object.keys(args)) {
+    if (!allowed.has(key)) {
+      throw new RpcError(-32602, `Unknown argument '${key}' for plugin_compose`);
+    }
+  }
+  if (!Array.isArray(args.selection) || args.selection.length === 0 || !args.selection.every((x) => typeof x === "string")) {
+    throw new RpcError(-32602, "plugin_compose requires a non-empty string array 'selection'");
+  }
+  try {
+    const bundle = composePluginBundle(args.selection as string[], {
+      ownerRole: typeof args.owner_role === "string" ? args.owner_role : undefined,
+      ownerContact: typeof args.owner_contact === "string" ? args.owner_contact : undefined,
+      targetLevel:
+        typeof args.target_level === "string"
+          ? (args.target_level as CharterAssuranceLevel)
+          : undefined,
+    });
+    const yaml = stringifyYaml(bundle.charter as unknown as Record<string, unknown>);
+    const lines = [
+      `Composed '${bundle.title}' (${bundle.bundleId}) uniting ${bundle.plugins.length} plugin(s): ${bundle.plugins.map((p) => p.id).join(", ")}.`,
+      `Canonical SHA-256 Digest: ${bundle.charterDigest}.`,
+      "Next: confirm explicit limits, exclusions, and owner details with the accountable person before saving geometer.charter.yaml.",
+    ];
+    const summary = lines.join("\n");
+    return {
+      content: [
+        { type: "text", text: summary },
+        { type: "text", text: `\`\`\`yaml\n${yaml}\`\`\`` },
+      ],
+      structuredContent: {
+        summary,
+        bundle_id: bundle.bundleId,
+        title: bundle.title,
+        digest: bundle.charterDigest,
+        active_plugins: bundle.plugins.map((p) => p.id),
+        expanded_combos: bundle.expandedCombos.map((c) => c.id),
+        yaml,
+        canonical_json: bundle.charterCanonicalJson,
+        mcp_config: bundle.mcpConfig,
+      },
+      isError: false,
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return {
+      content: [{ type: "text", text: msg }],
+      structuredContent: { valid: false, error: msg },
+      isError: true,
+    };
+  }
+}
+
+function handleHandoffPreview(args: Record<string, unknown>): ToolCallResult {
+  const allowed = new Set([
+    "action_summary",
+    "selection",
+    "anchored_facts",
+    "assumptions",
+    "unknowns",
+    "irreversible",
+    "rapid_streak_count",
+    "unaided_drills_completed",
+  ]);
+  for (const key of Object.keys(args)) {
+    if (!allowed.has(key)) {
+      throw new RpcError(-32602, `Unknown argument '${key}' for handoff_preview`);
+    }
+  }
+  if (typeof args.action_summary !== "string" || args.action_summary.trim().length === 0) {
+    throw new RpcError(-32602, "handoff_preview requires a non-empty string 'action_summary'");
+  }
+
+  try {
+    const preview = previewHandoffDecision({
+      actionSummary: args.action_summary,
+      pluginIds: Array.isArray(args.selection) ? (args.selection as string[]) : undefined,
+      anchoredFacts: Array.isArray(args.anchored_facts) ? (args.anchored_facts as string[]) : undefined,
+      assumptions: Array.isArray(args.assumptions) ? (args.assumptions as string[]) : undefined,
+      unknowns: Array.isArray(args.unknowns) ? (args.unknowns as string[]) : undefined,
+      irreversible: typeof args.irreversible === "boolean" ? args.irreversible : undefined,
+      rapidStreakCount: typeof args.rapid_streak_count === "number" ? args.rapid_streak_count : undefined,
+      unaidedDrillsCompleted:
+        typeof args.unaided_drills_completed === "number" ? args.unaided_drills_completed : undefined,
+    });
+    const summary = [
+      `Action: ${clip(args.action_summary, 120)}`,
+      `Place on the line: ${preview.place} (${preview.disposition}) — ${preview.headline}`,
+      `Reason: ${preview.reason}`,
+      `Counts: anchored_facts=${preview.counts.anchored_facts}, assumptions=${preview.counts.assumptions}, unknowns=${preview.counts.unknowns}, rapid_streak=${preview.counts.rapid_streak_count}.`,
+    ].join("\n");
+    return {
+      content: [{ type: "text", text: summary }],
+      structuredContent: {
+        summary,
+        place: preview.place,
+        disposition: preview.disposition,
+        headline: preview.headline,
+        reason: preview.reason,
+        consequence_prompt_required: preview.consequencePromptRequired,
+        active_plugins: [...preview.activePlugins],
+        anchored_facts: [...preview.anchoredFacts],
+        assumptions: [...preview.assumptions],
+        unknowns: [...preview.unknowns],
+        counts: { ...preview.counts },
+      },
+      isError: false,
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return {
+      content: [{ type: "text", text: msg }],
+      structuredContent: { valid: false, error: msg },
+      isError: true,
+    };
   }
 }
 
