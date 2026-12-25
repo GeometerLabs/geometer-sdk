@@ -30,3 +30,6 @@ target/
 *.test
 *.out
 coverage.txt
+
+# Wrangler writes its cache here when it deploys the connector
+.wrangler/
