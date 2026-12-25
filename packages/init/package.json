@@ -1,7 +1,7 @@
 {
   "name": "@geometer/init",
-  "version": "0.2.0",
-  "description": "Connect Geometer MCP (Charter Setup Wizard), scaffold Guard from a Workflow Review bundle, or wrap MCP servers.",
+  "version": "0.2.1",
+  "description": "Set up Geometer in a project: put it in front of your MCP servers, install ready-made rules, or read the rules of a review.",
   "homepage": "https://docs.geometer.dev/",
   "repository": {
     "type": "git",
