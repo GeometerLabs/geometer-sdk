@@ -2,6 +2,8 @@
 
 Zero-dependency TypeScript / Node 24+ registry, Charter bundle composer, three-place handoff evaluator, and MCP App HTML HUD (`ui://geometer/line-hud`) for Geometer's **10 Legible Agency plugins** and **4 pre-built combined modules ("plugin combos")**.
 
+A step has one of three outcomes: it goes ahead (`goes_ahead`), needs approval (`waits_for_person`) or is blocked (`stopped`).
+
 Licensed under **Apache-2.0**.
 
 ---

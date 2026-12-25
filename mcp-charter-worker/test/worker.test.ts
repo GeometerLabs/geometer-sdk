@@ -796,7 +796,7 @@ describe("charter_explain executive summary and invalid refusal", () => {
     const requiredHeadings = [
       "## Owner",
       "## Allowed Action",
-      "## Needs a Person",
+      "## Needs Approval",
       "## On Unknown Outcome",
       "## Explicit Exclusions",
       "## Source of Truth",

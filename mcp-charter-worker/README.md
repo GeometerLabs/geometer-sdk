@@ -31,10 +31,10 @@ Licensed under **Apache-2.0** · Zero runtime dependencies · Zero data retentio
 - **Tools (all `readOnlyHint: true`):**
   - `charter_template` — generates a schema-valid domain starter in YAML + canonical JSON + SHA-256 digest + field explanations (defaults to `G2`; selecting `G4` auto-enables `modules.signing`).
   - `charter_validate` — parses and checks inline YAML or JSON against `geometer.charter/1`, returning `{ valid, digest, id, title, target_level, required_faults, exclusions, errors }`.
-  - `charter_explain` — validates inline YAML or JSON and renders a concise, plain-English executive summary (**Owner**, **Allowed Action**, **Needs a Person**, **On Unknown Outcome**, **Explicit Exclusions**, **Source of Truth**, **Target Level**, **Canonical Digest**) for human review and sign-off.
+  - `charter_explain` — validates inline YAML or JSON and renders a concise, plain-English executive summary (**Owner**, **Allowed Action**, **Needs Approval**, **On Unknown Outcome**, **Explicit Exclusions**, **Source of Truth**, **Target Level**, **Canonical Digest**) for human review and sign-off.
   - `plugin_catalog` — lists all 10 standalone Legible Agency plugins and 4 pre-built combined modules (`combo.active-oversight`, `combo.software-factory`, `combo.traceable-truth`, `combo.embodied-service`).
   - `plugin_compose` — combines any selection of plugin IDs and/or combo IDs into a schema-checked `geometer.charter/1` YAML, canonical JSON, SHA-256 digest, and MCP config.
-  - `handoff_preview` — previews where a proposed action lands on Geometer's three-place line (`goes_ahead`, `waits_for_person`, `stopped`), separating anchored facts from agent assumptions and open unknowns.
+  - `handoff_preview` — previews where a proposed action lands on Geometer's three-place line: it goes ahead (`goes_ahead`), needs approval (`waits_for_person`) or is blocked (`stopped`), separating anchored facts from agent assumptions and open unknowns.
 - **MCP App UI Resource:** `ui://geometer/line-hud` (`text/html;profile=mcp-app`) — self-contained interactive three-place boundary HUD.
 
 ---

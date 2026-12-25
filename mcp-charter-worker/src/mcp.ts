@@ -236,7 +236,7 @@ export function listTools(): Array<Record<string, unknown>> {
       name: "charter_explain",
       title: "Explain a Geometer Charter",
       description:
-        "Check inline YAML or JSON geometer.charter/1 content and render a concise, plain-English executive summary (Owner, Allowed Action, Needs a Person, On Unknown Outcome, Explicit Exclusions, Source of Truth, Target Level, Canonical Digest) for human review and sign-off. Stateless and read-only.",
+        "Check inline YAML or JSON geometer.charter/1 content and render a concise, plain-English executive summary (Owner, Allowed Action, Needs Approval, On Unknown Outcome, Explicit Exclusions, Source of Truth, Target Level, Canonical Digest) for human review and sign-off. Stateless and read-only.",
       inputSchema: {
         type: "object",
         properties: {
@@ -330,7 +330,7 @@ export function listTools(): Array<Record<string, unknown>> {
       name: "handoff_preview",
       title: "Preview Action Place on the Line",
       description:
-        "Evaluate where a proposed action lands on Geometer's three-place line (goes_ahead, waits_for_person, or stopped) across selected plugins, separating anchored facts from agent assumptions and open unknowns. Stateless and read-only.",
+        "Evaluate where a proposed action lands on Geometer's three-place line: it goes ahead (goes_ahead), needs approval (waits_for_person) or is blocked (stopped), across selected plugins, separating anchored facts from agent assumptions and open unknowns. Stateless and read-only.",
       inputSchema: {
         type: "object",
         properties: {
@@ -885,7 +885,8 @@ function handleHandoffPreview(args: Record<string, unknown>): ToolCallResult {
     });
     const summary = [
       `Action: ${clip(args.action_summary, 120)}`,
-      `Place on the line: ${preview.place} (${preview.disposition}) — ${preview.headline}`,
+      // The name people read first, then the protocol values.
+      `Place on the line: ${preview.headline} (${preview.place}, ${preview.disposition})`,
       `Reason: ${preview.reason}`,
       `Counts: anchored_facts=${preview.counts.anchored_facts}, assumptions=${preview.counts.assumptions}, unknowns=${preview.counts.unknowns}, rapid_streak=${preview.counts.rapid_streak_count}.`,
     ].join("\n");
@@ -1115,7 +1116,7 @@ function handleCharterExplain(args: Record<string, unknown>): ToolCallResult {
     "- **Autonomous Scope (`allow`):**",
     ...charter.autonomy.allow.map((item) => `  - ${item}`),
     "",
-    `## Needs a Person`,
+    `## Needs Approval`,
     ...needsPersonLines,
     "",
     `## On Unknown Outcome`,

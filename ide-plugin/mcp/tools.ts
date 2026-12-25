@@ -226,7 +226,7 @@ const crash_test_result: Tool = {
 
 const go_live_link: Tool = {
   name: "go_live_link",
-  description: "Ask for go-live. Reads what the server already knows (deployed, limits shown to hold on the running Guards, keys no longer waiting in the secrets inbox) and, if the shop is deployed, returns a one-time link for the builder to open in the panel, where the checks run and a person says yes. This tool cannot take a shop live. It cannot check that WhatsApp templates are approved; it says so.",
+  description: "Ask for go-live. Reads what the server already knows (deployed, limits shown to hold on the running Guards, keys no longer waiting in the secrets inbox) and, if the shop is deployed, returns a one-time link for the builder to open in the panel, where the checks run and a person approves. This tool cannot take a shop live. It cannot check that WhatsApp templates are approved; it says so.",
   inputSchema: { type: "object", required: ["shop"], additionalProperties: false, properties: { shop: { type: "string" } } },
   async handler(args, e) {
     const shop = shopName(args.shop, "shop");
@@ -272,7 +272,7 @@ const pause_agent: Tool = {
 
 const report: Tool = {
   name: "report",
-  description: "Make the monthly client report for a shop or an agent from its saved record (what happened to customers, money in and out, what the agent was stopped from doing). The files are written on the server; the panel's report button makes the signed copy with the go-live certificate attached.",
+  description: "Make the monthly client report for a shop or an agent from its saved record (what happened to customers, money in and out, what the agent was blocked from doing). The files are written on the server; the panel's report button makes the signed copy with the go-live certificate attached.",
   inputSchema: { type: "object", required: ["name", "month"], additionalProperties: false, properties: { name: { type: "string" }, month: { type: "string", description: "YYYY-MM" }, language: { type: "string", description: "hi, en, ml or kn. Default: the owner's language." } } },
   async handler(args, e) {
     const name = shopName(args.name, "name");

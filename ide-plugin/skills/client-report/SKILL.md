@@ -10,7 +10,7 @@ description: Make the monthly report for a shop owner from a Geometer agent's re
 1. Ask which shop and which month if they are not clear. Call `report` with `name` and `month` (YYYY-MM).
 2. If it says there is no saved record, tell the builder the agent has not run long enough or the deployer has not saved a record. Do not make up numbers.
 3. Tell the builder where the files are, and that this copy is not signed. The panel's report button makes the signed copy with the go-live certificate attached.
-4. When you summarise it, lead with what happened to customers: bookings made, cancelled, moved; fees collected; refunds; what the owner was asked to approve; what the agent was stopped from doing. Then the money. Then anything that needs the owner's attention.
+4. When you summarise it, lead with what happened to customers: bookings made, cancelled, moved; fees collected; refunds; what needed the owner's approval; what the agent was blocked from doing. Then the money. Then anything that needs the owner's attention.
 5. Say what the report does not cover. Read it from the report; do not guess.
 
 ## Stopping an agent

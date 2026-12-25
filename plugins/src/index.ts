@@ -635,7 +635,7 @@ export function previewHandoffDecision(input: HandoffPreviewInput): HandoffPrevi
     return {
       place: "stopped",
       disposition: "deny",
-      headline: "Stopped outside the line",
+      headline: "Blocked after the line",
       reason: input.forbiddenReason.trim(),
       consequencePromptRequired: false,
       activePlugins: plugins.map((p) => p.id),
@@ -659,10 +659,10 @@ export function previewHandoffDecision(input: HandoffPreviewInput): HandoffPrevi
   ) {
     const reasons: string[] = [];
     if (unknowns.length > 0) {
-      reasons.push(`${unknowns.length} unknown outcome(s) cannot promote to goes_ahead`);
+      reasons.push(`${unknowns.length} unknown outcome(s), so this cannot go ahead by itself`);
     }
     if (assumptions.length > 0) {
-      reasons.push(`${assumptions.length} agent assumption(s) need human confirmation`);
+      reasons.push(`${assumptions.length} agent assumption(s) need confirmation`);
     }
     if (input.irreversible) {
       reasons.push("action is marked irreversible");
@@ -678,7 +678,7 @@ export function previewHandoffDecision(input: HandoffPreviewInput): HandoffPrevi
     return {
       place: "waits_for_person",
       disposition: "require_human",
-      headline: "Waits for a person on the line",
+      headline: "Needs approval on the line",
       reason: reasons.join("; "),
       consequencePromptRequired,
       activePlugins: plugins.map((p) => p.id),
@@ -692,7 +692,7 @@ export function previewHandoffDecision(input: HandoffPreviewInput): HandoffPrevi
   return {
     place: "goes_ahead",
     disposition: "allow",
-    headline: "Goes ahead inside the line",
+    headline: "Goes ahead before the line",
     reason: "Reversible action backed by anchored facts with zero open unknowns.",
     consequencePromptRequired: false,
     activePlugins: plugins.map((p) => p.id),
