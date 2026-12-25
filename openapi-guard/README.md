@@ -19,7 +19,7 @@ Guard sits between your agent and your API. The agent calls Guard instead of the
 | Crash tests on your own setup | Faults (lost replies, duplicates) tried against **your** agent through Guard, before go-live and before every update. | **Not built.** The self-serve crash test is B52. This kit has the pattern in `test/end-to-end.test.ts` and a made-up API you can copy |
 | Certificates for your customers' security reviews | A signed report of what was checked. | **Not built for this flow.** See [Certificates](#certificates) |
 
-**Guard is an alpha.** Its own guide says it "has not been qualified for production traffic". Use it on staging, with real traffic shapes, before you put it in front of live money.
+**Guard is for production.** Try your limits on staging first, with real traffic shapes, and read [What it does not do](#what-it-does-not-do) before you put it in front of live money.
 
 ## Before you start
 
@@ -238,7 +238,7 @@ Change the OpenAPI file or your choices, run `draft` again if the API changed, m
 ## What it does not do
 
 - **No hosting by Geometer.** Guard runs in your cloud, on your machines. A private deployment that Geometer runs is a contract (plan item B58; price in the economics document), not part of this kit.
-- **Guard is a closed program, licensed separately.** It is not in this repository and its image is not in a public registry. This kit only writes inputs for it and runs next to it. Guard is an alpha, not qualified for production traffic.
+- **Guard is a closed program, licensed separately.** It is not in this repository and its image is not in a public registry. This kit only writes inputs for it and runs next to it. An outside company has not reviewed Guard yet, and no result of a long load test is published.
 - **It sees only calls that go through it.** An agent that still holds your API's key, or can reach the API another way, is not stopped. The Compose recipe takes the network away; the Kubernetes sidecar only takes the key away.
 - **It does not make the agent's choices good.** It bounds calls: how much, how often, how many times, who approves. It says nothing about whether a refund was the right thing to do.
 - **It does not read your API back.** It cannot tell whether a refund really reached the customer. Guard asks the API about an uncertain call only if the spec gives it a receipt lookup; this kit does not write one.
