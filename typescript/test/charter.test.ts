@@ -115,3 +115,53 @@ test("canonicalCharterJson preserves literal HTML characters without escaping", 
   assert.ok(canon.includes("<= 50.00 USD"), "must preserve literal '<='");
   assert.ok(!canon.includes("\\u003c"), "must not HTML-escape '<'");
 });
+
+test("ADR-0072 hardware-inspired optional Charter fields validate and reject invalid configs", () => {
+  const refundVec = vectors.positive.find((v) => v.id === "payments.refund-agent");
+  assert.ok(refundVec, "payments.refund-agent vector must exist");
+  const extended = structuredClone(refundVec.charter) as Record<string, any>;
+  extended.autonomy.simplex_fallback = {
+    target: "payments.orders.reconcile_status",
+    mode: "reconcile_lookup",
+    triggers: ["stale_context", "category_revoked"],
+    description: "Re-check authoritative order record on stale state",
+  };
+  extended.autonomy.hardware_approval = {
+    required: true,
+    methods: ["webauthn_es256", "webauthn_ed25519"],
+    rp_id: "approvals.example.com",
+  };
+  extended.leases = {
+    default_ttl_seconds: 900,
+    max_ttl_seconds: 3600,
+    allow_attenuation: true,
+    resource_caps: {
+      currency_minor_units: 50000,
+      effect_count: 25,
+      llm_tokens: 200000,
+      records_read: 500,
+    },
+  };
+  extended.freshness = {
+    max_staleness_ms: 15000,
+    require_snapshot_match: true,
+  };
+  extended.revocation_categories = ["money_movement"];
+
+  const parsed = parseCharter(JSON.stringify(extended));
+  const d1 = charterDigest(parsed);
+  const canon = canonicalCharterJson(parsed);
+  assert.equal(charterDigest(parseCharter(canon)), d1);
+
+  const badTtl = structuredClone(extended);
+  badTtl.leases.default_ttl_seconds = 7200;
+  assert.throws(() => validateCharter(badTtl), CharterValidationError);
+
+  const badHw = structuredClone(extended);
+  delete badHw.autonomy.hardware_approval.methods;
+  assert.throws(() => validateCharter(badHw), CharterValidationError);
+
+  const badFresh = structuredClone(extended);
+  badFresh.freshness.max_staleness_ms = 0;
+  assert.throws(() => validateCharter(badFresh), CharterValidationError);
+});

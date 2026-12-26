@@ -4798,6 +4798,274 @@ export function decodeAuthorityStepDown(j: Json, path: string): AuthorityStepDow
   return { id: req(m, "id", path, decId), project: req(m, "project", path, decString), action: req(m, "action", path, decString), grant: req(m, "grant", path, decId), from_level: req(m, "from_level", path, decU32), to_level: req(m, "to_level", path, decU32), cause: req(m, "cause", path, decodeAuthorityStepDownCause), rule: opt(m, "rule", path, decId), rule_digest: opt(m, "rule_digest", path, decDigest), evidence: opt(m, "evidence", path, decString), reason: req(m, "reason", path, decString), breach_ms: req(m, "breach_ms", path, decU64), at_ms: req(m, "at_ms", path, decU64), guard_bundle: opt(m, "guard_bundle", path, decDigest) };
 }
 
+/** Ordered authority/trust lattice for observed inputs (system_of_record > verified_sensor > human_approved > deterministic_rule > untrusted_external). */
+export const ProvenanceTierValues = ["untrusted_external", "deterministic_rule", "human_approved", "verified_sensor", "system_of_record"] as const;
+export type ProvenanceTier = (typeof ProvenanceTierValues)[number];
+export function encodeProvenanceTier(v: ProvenanceTier): Json {
+  return v;
+}
+export function decodeProvenanceTier(j: Json, path: string): ProvenanceTier {
+  return decEnum(j, path, ProvenanceTierValues, "ProvenanceTier");
+}
+
+/** Deterministic Simplex fallback mode invoked when an operation trips a boundary, stale-context watchdog, budget saturation, or category revocation. */
+export const FallbackModeValues = ["deterministic_handler", "reduce_only", "read_only_fallback", "reconcile_lookup"] as const;
+export type FallbackMode = (typeof FallbackModeValues)[number];
+export function encodeFallbackMode(v: FallbackMode): Json {
+  return v;
+}
+export function decodeFallbackMode(j: Json, path: string): FallbackMode {
+  return decEnum(j, path, FallbackModeValues, "FallbackMode");
+}
+
+/** Condition under which a SimplexFallback route activates instead of failing open or freezing blindly. */
+export const FallbackTriggerValues = ["unknown_outcome", "boundary_breach", "stale_context", "budget_exhausted", "model_timeout", "category_revoked"] as const;
+export type FallbackTrigger = (typeof FallbackTriggerValues)[number];
+export function encodeFallbackTrigger(v: FallbackTrigger): Json {
+  return v;
+}
+export function decodeFallbackTrigger(j: Json, path: string): FallbackTrigger {
+  return decEnum(j, path, FallbackTriggerValues, "FallbackTrigger");
+}
+
+/** Cryptographic suite used for call-bound hardware approval assertions (WebAuthn/Passkey ES256 or Ed25519, or raw Ed25519 hardware key). */
+export const HardwareAuthSuiteValues = ["webauthn_es256", "webauthn_ed25519", "ed25519_key"] as const;
+export type HardwareAuthSuite = (typeof HardwareAuthSuiteValues)[number];
+export function encodeHardwareAuthSuite(v: HardwareAuthSuite): Json {
+  return v;
+}
+export function decodeHardwareAuthSuite(j: Json, path: string): HardwareAuthSuite {
+  return decEnum(j, path, HardwareAuthSuiteValues, "HardwareAuthSuite");
+}
+
+/** Three-valued Kleene outcome plus explicit Simplex fallback for portable AuthorityKernel evaluation. unknown never promotes to allow. */
+export const KernelVerdictValues = ["allow", "deny", "hold", "simplex_fallback", "unknown"] as const;
+export type KernelVerdict = (typeof KernelVerdictValues)[number];
+export function encodeKernelVerdict(v: KernelVerdict): Json {
+  return v;
+}
+export function decodeKernelVerdict(j: Json, path: string): KernelVerdict {
+  return decEnum(j, path, KernelVerdictValues, "KernelVerdict");
+}
+
+/** One dimension of a multi-dimensional AuthorityLease vector budget (e.g. currency_minor_units, effect_count, llm_tokens, compute_ms, records_read). Exact decimal/integer Value caps; never float. */
+export interface ResourceBudget { dimension: string; cap: Value; used: Value; unit?: string }
+export function encodeResourceBudget(v: ResourceBudget): Json {
+  const m = new Map<string, Json>();
+  m.set("dimension", encString(v.dimension));
+  m.set("cap", encodeValue(v.cap));
+  m.set("used", encodeValue(v.used));
+  if (v.unit !== undefined) m.set("unit", encString(v.unit));
+  return new JObj(m);
+}
+export function decodeResourceBudget(j: Json, path: string): ResourceBudget {
+  const m = obj(j, path);
+  onlyFields(m, ["dimension", "cap", "used", "unit"], path);
+  return { dimension: req(m, "dimension", path, decString), cap: req(m, "cap", path, decodeValue), used: req(m, "used", path, decodeValue), unit: opt(m, "unit", path, decString) };
+}
+
+/** A time-bound, attenuable, multi-dimensional capability lease (Space + Time + Vector Budgets + Freshness Conditions). Child leases must strictly narrow their parent lease across every dimension. */
+export interface AuthorityLease { id: string; parent_lease?: string; charter_digest: string; tenant: string; subject: string; allowed_tools: string[]; allowed_operations: string[]; allowed_categories: string[]; issued_ms: bigint; expires_ms: bigint; max_staleness_ms?: bigint; budgets: ResourceBudget[]; revoked_ms?: bigint; note?: string }
+export function encodeAuthorityLease(v: AuthorityLease): Json {
+  const m = new Map<string, Json>();
+  m.set("id", encString(v.id));
+  if (v.parent_lease !== undefined) m.set("parent_lease", encString(v.parent_lease));
+  m.set("charter_digest", encString(v.charter_digest));
+  m.set("tenant", encString(v.tenant));
+  m.set("subject", encString(v.subject));
+  m.set("allowed_tools", v.allowed_tools.map((e) => encString(e)));
+  m.set("allowed_operations", v.allowed_operations.map((e) => encString(e)));
+  m.set("allowed_categories", v.allowed_categories.map((e) => encString(e)));
+  m.set("issued_ms", encBig(v.issued_ms));
+  m.set("expires_ms", encBig(v.expires_ms));
+  if (v.max_staleness_ms !== undefined) m.set("max_staleness_ms", encBig(v.max_staleness_ms));
+  m.set("budgets", v.budgets.map((e) => encodeResourceBudget(e)));
+  if (v.revoked_ms !== undefined) m.set("revoked_ms", encBig(v.revoked_ms));
+  if (v.note !== undefined) m.set("note", encString(v.note));
+  return new JObj(m);
+}
+export function decodeAuthorityLease(j: Json, path: string): AuthorityLease {
+  const m = obj(j, path);
+  onlyFields(m, ["id", "parent_lease", "charter_digest", "tenant", "subject", "allowed_tools", "allowed_operations", "allowed_categories", "issued_ms", "expires_ms", "max_staleness_ms", "budgets", "revoked_ms", "note"], path);
+  return { id: req(m, "id", path, decId), parent_lease: opt(m, "parent_lease", path, decId), charter_digest: req(m, "charter_digest", path, decDigest), tenant: req(m, "tenant", path, decId), subject: req(m, "subject", path, decId), allowed_tools: req(m, "allowed_tools", path, decList(decId)), allowed_operations: req(m, "allowed_operations", path, decList(decString)), allowed_categories: req(m, "allowed_categories", path, decList(decString)), issued_ms: req(m, "issued_ms", path, decU64), expires_ms: req(m, "expires_ms", path, decU64), max_staleness_ms: opt(m, "max_staleness_ms", path, decU64), budgets: req(m, "budgets", path, decList(decodeResourceBudget)), revoked_ms: opt(m, "revoked_ms", path, decU64), note: opt(m, "note", path, decString) };
+}
+
+/** An authoritative read observation cached by the Guard or boundary adapter for freshness watchdogs and wire-level provenance argument pinning. */
+export interface VerifiedRead { source: string; operation: string; entity_key: string; fields: Map<string, Value>; snapshot_digest?: string; observed_ms: bigint; provenance: ProvenanceTier }
+export function encodeVerifiedRead(v: VerifiedRead): Json {
+  const m = new Map<string, Json>();
+  m.set("source", encString(v.source));
+  m.set("operation", encString(v.operation));
+  m.set("entity_key", encString(v.entity_key));
+  m.set("fields", encMap(v.fields, (e) => encodeValue(e)));
+  if (v.snapshot_digest !== undefined) m.set("snapshot_digest", encString(v.snapshot_digest));
+  m.set("observed_ms", encBig(v.observed_ms));
+  m.set("provenance", encodeProvenanceTier(v.provenance));
+  return new JObj(m);
+}
+export function decodeVerifiedRead(j: Json, path: string): VerifiedRead {
+  const m = obj(j, path);
+  onlyFields(m, ["source", "operation", "entity_key", "fields", "snapshot_digest", "observed_ms", "provenance"], path);
+  return { source: req(m, "source", path, decId), operation: req(m, "operation", path, decString), entity_key: req(m, "entity_key", path, decString), fields: req(m, "fields", path, decMap(decodeValue)), snapshot_digest: opt(m, "snapshot_digest", path, decDigest), observed_ms: req(m, "observed_ms", path, decU64), provenance: req(m, "provenance", path, decodeProvenanceTier) };
+}
+
+/** Watchdog rule requiring a side-effecting call to rest on a VerifiedRead younger than max_staleness_ms (and optionally matching an exact snapshot_digest). Stale or clock-skewed reads decay to Kleene unknown. */
+export interface FreshnessRule { id: string; tool: string; operation: string; source_operation: string; key_field: string; max_staleness_ms: bigint; require_snapshot_match: boolean; min_provenance: ProvenanceTier }
+export function encodeFreshnessRule(v: FreshnessRule): Json {
+  const m = new Map<string, Json>();
+  m.set("id", encString(v.id));
+  m.set("tool", encString(v.tool));
+  m.set("operation", encString(v.operation));
+  m.set("source_operation", encString(v.source_operation));
+  m.set("key_field", encString(v.key_field));
+  m.set("max_staleness_ms", encBig(v.max_staleness_ms));
+  m.set("require_snapshot_match", encBool(v.require_snapshot_match));
+  m.set("min_provenance", encodeProvenanceTier(v.min_provenance));
+  return new JObj(m);
+}
+export function decodeFreshnessRule(j: Json, path: string): FreshnessRule {
+  const m = obj(j, path);
+  onlyFields(m, ["id", "tool", "operation", "source_operation", "key_field", "max_staleness_ms", "require_snapshot_match", "min_provenance"], path);
+  return { id: req(m, "id", path, decId), tool: req(m, "tool", path, decId), operation: req(m, "operation", path, decString), source_operation: req(m, "source_operation", path, decString), key_field: req(m, "key_field", path, decString), max_staleness_ms: req(m, "max_staleness_ms", path, decU64), require_snapshot_match: req(m, "require_snapshot_match", path, decBool), min_provenance: req(m, "min_provenance", path, decodeProvenanceTier) };
+}
+
+/** Wire-level taint/noninterference rule pinning a consequential write argument to a value observed in an authoritative VerifiedRead within the active session. allow_numeric_le permits exact numeric subsets (e.g. partial refund <= verified order total). */
+export interface ProvenanceRule { id: string; tool: string; operation: string; field: string; source_operation: string; source_field: string; key_field?: string; min_provenance: ProvenanceTier; max_staleness_ms?: bigint; allow_numeric_le: boolean }
+export function encodeProvenanceRule(v: ProvenanceRule): Json {
+  const m = new Map<string, Json>();
+  m.set("id", encString(v.id));
+  m.set("tool", encString(v.tool));
+  m.set("operation", encString(v.operation));
+  m.set("field", encString(v.field));
+  m.set("source_operation", encString(v.source_operation));
+  m.set("source_field", encString(v.source_field));
+  if (v.key_field !== undefined) m.set("key_field", encString(v.key_field));
+  m.set("min_provenance", encodeProvenanceTier(v.min_provenance));
+  if (v.max_staleness_ms !== undefined) m.set("max_staleness_ms", encBig(v.max_staleness_ms));
+  m.set("allow_numeric_le", encBool(v.allow_numeric_le));
+  return new JObj(m);
+}
+export function decodeProvenanceRule(j: Json, path: string): ProvenanceRule {
+  const m = obj(j, path);
+  onlyFields(m, ["id", "tool", "operation", "field", "source_operation", "source_field", "key_field", "min_provenance", "max_staleness_ms", "allow_numeric_le"], path);
+  return { id: req(m, "id", path, decId), tool: req(m, "tool", path, decId), operation: req(m, "operation", path, decString), field: req(m, "field", path, decString), source_operation: req(m, "source_operation", path, decString), source_field: req(m, "source_field", path, decString), key_field: opt(m, "key_field", path, decString), min_provenance: req(m, "min_provenance", path, decodeProvenanceTier), max_staleness_ms: opt(m, "max_staleness_ms", path, decU64), allow_numeric_le: req(m, "allow_numeric_le", path, decBool) };
+}
+
+/** Statically bounded O(1) finite-state call-ordering monitor. required_prior names operations that must have succeeded earlier (within window_ms if set); forbidden_after names tainting operations after which this call is locked (within window_ms if set). */
+export interface SequenceRule { id: string; tool: string; operation: string; required_prior: string[]; forbidden_after: string[]; window_ms?: bigint; match_key_field?: string }
+export function encodeSequenceRule(v: SequenceRule): Json {
+  const m = new Map<string, Json>();
+  m.set("id", encString(v.id));
+  m.set("tool", encString(v.tool));
+  m.set("operation", encString(v.operation));
+  m.set("required_prior", v.required_prior.map((e) => encString(e)));
+  m.set("forbidden_after", v.forbidden_after.map((e) => encString(e)));
+  if (v.window_ms !== undefined) m.set("window_ms", encBig(v.window_ms));
+  if (v.match_key_field !== undefined) m.set("match_key_field", encString(v.match_key_field));
+  return new JObj(m);
+}
+export function decodeSequenceRule(j: Json, path: string): SequenceRule {
+  const m = obj(j, path);
+  onlyFields(m, ["id", "tool", "operation", "required_prior", "forbidden_after", "window_ms", "match_key_field"], path);
+  return { id: req(m, "id", path, decId), tool: req(m, "tool", path, decId), operation: req(m, "operation", path, decString), required_prior: req(m, "required_prior", path, decList(decString)), forbidden_after: req(m, "forbidden_after", path, decList(decString)), window_ms: opt(m, "window_ms", path, decU64), match_key_field: opt(m, "match_key_field", path, decString) };
+}
+
+/** Deterministic fallback route selected by the Guard when an operation trips one of the declared triggers, avoiding both unsafe fail-open and blind SLA-breaking freezes. */
+export interface SimplexFallback { operation: string; mode: FallbackMode; target: string; triggers: FallbackTrigger[]; description?: string }
+export function encodeSimplexFallback(v: SimplexFallback): Json {
+  const m = new Map<string, Json>();
+  m.set("operation", encString(v.operation));
+  m.set("mode", encodeFallbackMode(v.mode));
+  m.set("target", encString(v.target));
+  m.set("triggers", v.triggers.map((e) => encodeFallbackTrigger(e)));
+  if (v.description !== undefined) m.set("description", encString(v.description));
+  return new JObj(m);
+}
+export function decodeSimplexFallback(j: Json, path: string): SimplexFallback {
+  const m = obj(j, path);
+  onlyFields(m, ["operation", "mode", "target", "triggers", "description"], path);
+  return { operation: req(m, "operation", path, decString), mode: req(m, "mode", path, decodeFallbackMode), target: req(m, "target", path, decString), triggers: req(m, "triggers", path, decList(decodeFallbackTrigger)), description: opt(m, "description", path, decString) };
+}
+
+/** Out-of-band category-scoped circuit breaker (e.g. money_movement, external_comms, infra_mutation) revoking write authority for listed operations without taking down unrelated or read-only capabilities. */
+export interface CategoryRevocation { category: string; revoked: boolean; reason: string; by: string; at_ms: bigint; operations: string[] }
+export function encodeCategoryRevocation(v: CategoryRevocation): Json {
+  const m = new Map<string, Json>();
+  m.set("category", encString(v.category));
+  m.set("revoked", encBool(v.revoked));
+  m.set("reason", encString(v.reason));
+  m.set("by", encString(v.by));
+  m.set("at_ms", encBig(v.at_ms));
+  m.set("operations", v.operations.map((e) => encString(e)));
+  return new JObj(m);
+}
+export function decodeCategoryRevocation(j: Json, path: string): CategoryRevocation {
+  const m = obj(j, path);
+  onlyFields(m, ["category", "revoked", "reason", "by", "at_ms", "operations"], path);
+  return { category: req(m, "category", path, decString), revoked: req(m, "revoked", path, decBool), reason: req(m, "reason", path, decString), by: req(m, "by", path, decId), at_ms: req(m, "at_ms", path, decU64), operations: req(m, "operations", path, decList(decString)) };
+}
+
+/** Cryptographic approval assertion produced by a WebAuthn/Passkey/FIDO2 authenticator or hardware Ed25519 key bound to the exact canonical approval challenge digest (geo-hw-approval/1). */
+export interface HardwareApprovalAssertion { suite: HardwareAuthSuite; key_id: string; public_key: Uint8Array; challenge_digest: string; authenticator_data?: Uint8Array; client_data_json?: Uint8Array; signature: Uint8Array; rp_id?: string; user_verified: boolean; signed_at_ms: bigint }
+export function encodeHardwareApprovalAssertion(v: HardwareApprovalAssertion): Json {
+  const m = new Map<string, Json>();
+  m.set("suite", encodeHardwareAuthSuite(v.suite));
+  m.set("key_id", encString(v.key_id));
+  m.set("public_key", encBytes(v.public_key));
+  m.set("challenge_digest", encString(v.challenge_digest));
+  if (v.authenticator_data !== undefined) m.set("authenticator_data", encBytes(v.authenticator_data));
+  if (v.client_data_json !== undefined) m.set("client_data_json", encBytes(v.client_data_json));
+  m.set("signature", encBytes(v.signature));
+  if (v.rp_id !== undefined) m.set("rp_id", encString(v.rp_id));
+  m.set("user_verified", encBool(v.user_verified));
+  m.set("signed_at_ms", encBig(v.signed_at_ms));
+  return new JObj(m);
+}
+export function decodeHardwareApprovalAssertion(j: Json, path: string): HardwareApprovalAssertion {
+  const m = obj(j, path);
+  onlyFields(m, ["suite", "key_id", "public_key", "challenge_digest", "authenticator_data", "client_data_json", "signature", "rp_id", "user_verified", "signed_at_ms"], path);
+  return { suite: req(m, "suite", path, decodeHardwareAuthSuite), key_id: req(m, "key_id", path, decId), public_key: req(m, "public_key", path, decBytes), challenge_digest: req(m, "challenge_digest", path, decDigest), authenticator_data: opt(m, "authenticator_data", path, decBytes), client_data_json: opt(m, "client_data_json", path, decBytes), signature: req(m, "signature", path, decBytes), rp_id: opt(m, "rp_id", path, decString), user_verified: req(m, "user_verified", path, decBool), signed_at_ms: req(m, "signed_at_ms", path, decU64) };
+}
+
+/** Three-stage cryptographic decision receipt separating (1) observed inputs & freshness, (2) authorized Guard/kernel decision, and (3) independent system-of-record confirmation. */
+export interface StageReceipt { observed_inputs_digest: string; max_input_age_ms?: bigint; freshness_ok: boolean; authorized_outcome: KernelVerdict; charter_or_policy_digest: string; lease_id?: string; fallback_target?: string; hardware_approval_verified: boolean; confirmed_effect_status: string; confirmed_receipt_digest?: string }
+export function encodeStageReceipt(v: StageReceipt): Json {
+  const m = new Map<string, Json>();
+  m.set("observed_inputs_digest", encString(v.observed_inputs_digest));
+  if (v.max_input_age_ms !== undefined) m.set("max_input_age_ms", encBig(v.max_input_age_ms));
+  m.set("freshness_ok", encBool(v.freshness_ok));
+  m.set("authorized_outcome", encodeKernelVerdict(v.authorized_outcome));
+  m.set("charter_or_policy_digest", encString(v.charter_or_policy_digest));
+  if (v.lease_id !== undefined) m.set("lease_id", encString(v.lease_id));
+  if (v.fallback_target !== undefined) m.set("fallback_target", encString(v.fallback_target));
+  m.set("hardware_approval_verified", encBool(v.hardware_approval_verified));
+  m.set("confirmed_effect_status", encString(v.confirmed_effect_status));
+  if (v.confirmed_receipt_digest !== undefined) m.set("confirmed_receipt_digest", encString(v.confirmed_receipt_digest));
+  return new JObj(m);
+}
+export function decodeStageReceipt(j: Json, path: string): StageReceipt {
+  const m = obj(j, path);
+  onlyFields(m, ["observed_inputs_digest", "max_input_age_ms", "freshness_ok", "authorized_outcome", "charter_or_policy_digest", "lease_id", "fallback_target", "hardware_approval_verified", "confirmed_effect_status", "confirmed_receipt_digest"], path);
+  return { observed_inputs_digest: req(m, "observed_inputs_digest", path, decDigest), max_input_age_ms: opt(m, "max_input_age_ms", path, decU64), freshness_ok: req(m, "freshness_ok", path, decBool), authorized_outcome: req(m, "authorized_outcome", path, decodeKernelVerdict), charter_or_policy_digest: req(m, "charter_or_policy_digest", path, decDigest), lease_id: opt(m, "lease_id", path, decId), fallback_target: opt(m, "fallback_target", path, decString), hardware_approval_verified: req(m, "hardware_approval_verified", path, decBool), confirmed_effect_status: req(m, "confirmed_effect_status", path, decString), confirmed_receipt_digest: opt(m, "confirmed_receipt_digest", path, decDigest) };
+}
+
+/** Deterministic output of one portable AuthorityKernel evaluation step (shared across Rust, WebAssembly, embedded no_std, and SDK bindings). */
+export interface KernelDecision { verdict: KernelVerdict; trigger?: FallbackTrigger; fallback?: SimplexFallback; reasons: string[]; stage_receipt: StageReceipt }
+export function encodeKernelDecision(v: KernelDecision): Json {
+  const m = new Map<string, Json>();
+  m.set("verdict", encodeKernelVerdict(v.verdict));
+  if (v.trigger !== undefined) m.set("trigger", encodeFallbackTrigger(v.trigger));
+  if (v.fallback !== undefined) m.set("fallback", encodeSimplexFallback(v.fallback));
+  m.set("reasons", v.reasons.map((e) => encString(e)));
+  m.set("stage_receipt", encodeStageReceipt(v.stage_receipt));
+  return new JObj(m);
+}
+export function decodeKernelDecision(j: Json, path: string): KernelDecision {
+  const m = obj(j, path);
+  onlyFields(m, ["verdict", "trigger", "fallback", "reasons", "stage_receipt"], path);
+  return { verdict: req(m, "verdict", path, decodeKernelVerdict), trigger: opt(m, "trigger", path, decodeFallbackTrigger), fallback: opt(m, "fallback", path, decodeSimplexFallback), reasons: req(m, "reasons", path, decList(decString)), stage_receipt: req(m, "stage_receipt", path, decodeStageReceipt) };
+}
+
 const REGISTRY: Record<string, [(v: any) => Json, (j: Json, path: string) => any]> = {
   Capability: [encodeCapability, decodeCapability],
   CapabilityStatus: [encodeCapabilityStatus, decodeCapabilityStatus],
@@ -5078,6 +5346,22 @@ const REGISTRY: Record<string, [(v: any) => Json, (j: Json, path: string) => any
   AuthorityCeiling: [encodeAuthorityCeiling, decodeAuthorityCeiling],
   AuthorityStepDownCause: [encodeAuthorityStepDownCause, decodeAuthorityStepDownCause],
   AuthorityStepDown: [encodeAuthorityStepDown, decodeAuthorityStepDown],
+  ProvenanceTier: [encodeProvenanceTier, decodeProvenanceTier],
+  FallbackMode: [encodeFallbackMode, decodeFallbackMode],
+  FallbackTrigger: [encodeFallbackTrigger, decodeFallbackTrigger],
+  HardwareAuthSuite: [encodeHardwareAuthSuite, decodeHardwareAuthSuite],
+  KernelVerdict: [encodeKernelVerdict, decodeKernelVerdict],
+  ResourceBudget: [encodeResourceBudget, decodeResourceBudget],
+  AuthorityLease: [encodeAuthorityLease, decodeAuthorityLease],
+  VerifiedRead: [encodeVerifiedRead, decodeVerifiedRead],
+  FreshnessRule: [encodeFreshnessRule, decodeFreshnessRule],
+  ProvenanceRule: [encodeProvenanceRule, decodeProvenanceRule],
+  SequenceRule: [encodeSequenceRule, decodeSequenceRule],
+  SimplexFallback: [encodeSimplexFallback, decodeSimplexFallback],
+  CategoryRevocation: [encodeCategoryRevocation, decodeCategoryRevocation],
+  HardwareApprovalAssertion: [encodeHardwareApprovalAssertion, decodeHardwareApprovalAssertion],
+  StageReceipt: [encodeStageReceipt, decodeStageReceipt],
+  KernelDecision: [encodeKernelDecision, decodeKernelDecision],
   Value: [encodeValue, decodeValue],
 };
 

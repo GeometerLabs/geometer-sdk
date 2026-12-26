@@ -20084,6 +20084,1185 @@ func DecodeAuthorityStepDownBytes(b []byte) (AuthorityStepDown, error) {
 	return DecodeAuthorityStepDown(j, "$")
 }
 
+// ProvenanceTier: Ordered authority/trust lattice for observed inputs (system_of_record > verified_sensor > human_approved > deterministic_rule > untrusted_external).
+type ProvenanceTier string
+
+const (
+	ProvenanceTierUntrustedExternal ProvenanceTier = "untrusted_external"
+	ProvenanceTierDeterministicRule ProvenanceTier = "deterministic_rule"
+	ProvenanceTierHumanApproved ProvenanceTier = "human_approved"
+	ProvenanceTierVerifiedSensor ProvenanceTier = "verified_sensor"
+	ProvenanceTierSystemOfRecord ProvenanceTier = "system_of_record"
+)
+
+var ProvenanceTierValues = []ProvenanceTier{ProvenanceTierUntrustedExternal, ProvenanceTierDeterministicRule, ProvenanceTierHumanApproved, ProvenanceTierVerifiedSensor, ProvenanceTierSystemOfRecord}
+
+func EncodeProvenanceTier(v ProvenanceTier) Json {
+	return EncString(string(v))
+}
+
+func (v ProvenanceTier) Encode() []byte {
+	return ToCanonical(EncodeProvenanceTier(v))
+}
+
+func DecodeProvenanceTier(j Json, path string) (ProvenanceTier, error) {
+	return DecEnum(j, path, ProvenanceTierValues, "ProvenanceTier")
+}
+
+func DecodeProvenanceTierBytes(b []byte) (ProvenanceTier, error) {
+	j, err := Parse(b)
+	if err != nil {
+		return "", err
+	}
+	return DecodeProvenanceTier(j, "$")
+}
+
+// FallbackMode: Deterministic Simplex fallback mode invoked when an operation trips a boundary, stale-context watchdog, budget saturation, or category revocation.
+type FallbackMode string
+
+const (
+	FallbackModeDeterministicHandler FallbackMode = "deterministic_handler"
+	FallbackModeReduceOnly FallbackMode = "reduce_only"
+	FallbackModeReadOnlyFallback FallbackMode = "read_only_fallback"
+	FallbackModeReconcileLookup FallbackMode = "reconcile_lookup"
+)
+
+var FallbackModeValues = []FallbackMode{FallbackModeDeterministicHandler, FallbackModeReduceOnly, FallbackModeReadOnlyFallback, FallbackModeReconcileLookup}
+
+func EncodeFallbackMode(v FallbackMode) Json {
+	return EncString(string(v))
+}
+
+func (v FallbackMode) Encode() []byte {
+	return ToCanonical(EncodeFallbackMode(v))
+}
+
+func DecodeFallbackMode(j Json, path string) (FallbackMode, error) {
+	return DecEnum(j, path, FallbackModeValues, "FallbackMode")
+}
+
+func DecodeFallbackModeBytes(b []byte) (FallbackMode, error) {
+	j, err := Parse(b)
+	if err != nil {
+		return "", err
+	}
+	return DecodeFallbackMode(j, "$")
+}
+
+// FallbackTrigger: Condition under which a SimplexFallback route activates instead of failing open or freezing blindly.
+type FallbackTrigger string
+
+const (
+	FallbackTriggerUnknownOutcome FallbackTrigger = "unknown_outcome"
+	FallbackTriggerBoundaryBreach FallbackTrigger = "boundary_breach"
+	FallbackTriggerStaleContext FallbackTrigger = "stale_context"
+	FallbackTriggerBudgetExhausted FallbackTrigger = "budget_exhausted"
+	FallbackTriggerModelTimeout FallbackTrigger = "model_timeout"
+	FallbackTriggerCategoryRevoked FallbackTrigger = "category_revoked"
+)
+
+var FallbackTriggerValues = []FallbackTrigger{FallbackTriggerUnknownOutcome, FallbackTriggerBoundaryBreach, FallbackTriggerStaleContext, FallbackTriggerBudgetExhausted, FallbackTriggerModelTimeout, FallbackTriggerCategoryRevoked}
+
+func EncodeFallbackTrigger(v FallbackTrigger) Json {
+	return EncString(string(v))
+}
+
+func (v FallbackTrigger) Encode() []byte {
+	return ToCanonical(EncodeFallbackTrigger(v))
+}
+
+func DecodeFallbackTrigger(j Json, path string) (FallbackTrigger, error) {
+	return DecEnum(j, path, FallbackTriggerValues, "FallbackTrigger")
+}
+
+func DecodeFallbackTriggerBytes(b []byte) (FallbackTrigger, error) {
+	j, err := Parse(b)
+	if err != nil {
+		return "", err
+	}
+	return DecodeFallbackTrigger(j, "$")
+}
+
+// HardwareAuthSuite: Cryptographic suite used for call-bound hardware approval assertions (WebAuthn/Passkey ES256 or Ed25519, or raw Ed25519 hardware key).
+type HardwareAuthSuite string
+
+const (
+	HardwareAuthSuiteWebauthnEs256 HardwareAuthSuite = "webauthn_es256"
+	HardwareAuthSuiteWebauthnEd25519 HardwareAuthSuite = "webauthn_ed25519"
+	HardwareAuthSuiteEd25519Key HardwareAuthSuite = "ed25519_key"
+)
+
+var HardwareAuthSuiteValues = []HardwareAuthSuite{HardwareAuthSuiteWebauthnEs256, HardwareAuthSuiteWebauthnEd25519, HardwareAuthSuiteEd25519Key}
+
+func EncodeHardwareAuthSuite(v HardwareAuthSuite) Json {
+	return EncString(string(v))
+}
+
+func (v HardwareAuthSuite) Encode() []byte {
+	return ToCanonical(EncodeHardwareAuthSuite(v))
+}
+
+func DecodeHardwareAuthSuite(j Json, path string) (HardwareAuthSuite, error) {
+	return DecEnum(j, path, HardwareAuthSuiteValues, "HardwareAuthSuite")
+}
+
+func DecodeHardwareAuthSuiteBytes(b []byte) (HardwareAuthSuite, error) {
+	j, err := Parse(b)
+	if err != nil {
+		return "", err
+	}
+	return DecodeHardwareAuthSuite(j, "$")
+}
+
+// KernelVerdict: Three-valued Kleene outcome plus explicit Simplex fallback for portable AuthorityKernel evaluation. unknown never promotes to allow.
+type KernelVerdict string
+
+const (
+	KernelVerdictAllow KernelVerdict = "allow"
+	KernelVerdictDeny KernelVerdict = "deny"
+	KernelVerdictHold KernelVerdict = "hold"
+	KernelVerdictSimplexFallback KernelVerdict = "simplex_fallback"
+	KernelVerdictUnknown KernelVerdict = "unknown"
+)
+
+var KernelVerdictValues = []KernelVerdict{KernelVerdictAllow, KernelVerdictDeny, KernelVerdictHold, KernelVerdictSimplexFallback, KernelVerdictUnknown}
+
+func EncodeKernelVerdict(v KernelVerdict) Json {
+	return EncString(string(v))
+}
+
+func (v KernelVerdict) Encode() []byte {
+	return ToCanonical(EncodeKernelVerdict(v))
+}
+
+func DecodeKernelVerdict(j Json, path string) (KernelVerdict, error) {
+	return DecEnum(j, path, KernelVerdictValues, "KernelVerdict")
+}
+
+func DecodeKernelVerdictBytes(b []byte) (KernelVerdict, error) {
+	j, err := Parse(b)
+	if err != nil {
+		return "", err
+	}
+	return DecodeKernelVerdict(j, "$")
+}
+
+// ResourceBudget: One dimension of a multi-dimensional AuthorityLease vector budget (e.g. currency_minor_units, effect_count, llm_tokens, compute_ms, records_read). Exact decimal/integer Value caps; never float.
+type ResourceBudget struct {
+	Dimension string
+	Cap Value
+	Used Value
+	Unit *string
+}
+
+func EncodeResourceBudget(v ResourceBudget) Json {
+	m := make(map[string]Json, 4)
+	m["dimension"] = EncString(v.Dimension)
+	m["cap"] = EncodeValue(v.Cap)
+	m["used"] = EncodeValue(v.Used)
+	if v.Unit != nil {
+		m["unit"] = EncString(*(v.Unit))
+	}
+	return JObj(m)
+}
+
+func (v ResourceBudget) Encode() []byte {
+	return ToCanonical(EncodeResourceBudget(v))
+}
+
+func DecodeResourceBudget(j Json, path string) (ResourceBudget, error) {
+	var out ResourceBudget
+	m, err := Obj(j, path)
+	if err != nil {
+		return out, err
+	}
+	if err := OnlyFields(m, []string{"dimension", "cap", "used", "unit"}, path); err != nil {
+		return out, err
+	}
+	f0, err := Req(m, "dimension", path, DecString)
+	if err != nil {
+		return out, err
+	}
+	out.Dimension = f0
+	f1, err := Req(m, "cap", path, DecodeValue)
+	if err != nil {
+		return out, err
+	}
+	out.Cap = f1
+	f2, err := Req(m, "used", path, DecodeValue)
+	if err != nil {
+		return out, err
+	}
+	out.Used = f2
+	f3, err := Opt(m, "unit", path, DecString)
+	if err != nil {
+		return out, err
+	}
+	out.Unit = f3
+	return out, nil
+}
+
+func DecodeResourceBudgetBytes(b []byte) (ResourceBudget, error) {
+	var zero ResourceBudget
+	j, err := Parse(b)
+	if err != nil {
+		return zero, err
+	}
+	return DecodeResourceBudget(j, "$")
+}
+
+// AuthorityLease: A time-bound, attenuable, multi-dimensional capability lease (Space + Time + Vector Budgets + Freshness Conditions). Child leases must strictly narrow their parent lease across every dimension.
+type AuthorityLease struct {
+	Id string
+	ParentLease *string
+	CharterDigest string
+	Tenant string
+	Subject string
+	AllowedTools []string
+	AllowedOperations []string
+	AllowedCategories []string
+	IssuedMs uint64
+	ExpiresMs uint64
+	MaxStalenessMs *uint64
+	Budgets []ResourceBudget
+	RevokedMs *uint64
+	Note *string
+}
+
+func EncodeAuthorityLease(v AuthorityLease) Json {
+	m := make(map[string]Json, 14)
+	m["id"] = EncId(v.Id)
+	if v.ParentLease != nil {
+		m["parent_lease"] = EncId(*(v.ParentLease))
+	}
+	m["charter_digest"] = EncDigest(v.CharterDigest)
+	m["tenant"] = EncId(v.Tenant)
+	m["subject"] = EncId(v.Subject)
+	m["allowed_tools"] = EncList(v.AllowedTools, func(e0 string) Json { return EncId(e0) })
+	m["allowed_operations"] = EncList(v.AllowedOperations, func(e0 string) Json { return EncString(e0) })
+	m["allowed_categories"] = EncList(v.AllowedCategories, func(e0 string) Json { return EncString(e0) })
+	m["issued_ms"] = EncU64(v.IssuedMs)
+	m["expires_ms"] = EncU64(v.ExpiresMs)
+	if v.MaxStalenessMs != nil {
+		m["max_staleness_ms"] = EncU64(*(v.MaxStalenessMs))
+	}
+	m["budgets"] = EncList(v.Budgets, func(e0 ResourceBudget) Json { return EncodeResourceBudget(e0) })
+	if v.RevokedMs != nil {
+		m["revoked_ms"] = EncU64(*(v.RevokedMs))
+	}
+	if v.Note != nil {
+		m["note"] = EncString(*(v.Note))
+	}
+	return JObj(m)
+}
+
+func (v AuthorityLease) Encode() []byte {
+	return ToCanonical(EncodeAuthorityLease(v))
+}
+
+func DecodeAuthorityLease(j Json, path string) (AuthorityLease, error) {
+	var out AuthorityLease
+	m, err := Obj(j, path)
+	if err != nil {
+		return out, err
+	}
+	if err := OnlyFields(m, []string{"id", "parent_lease", "charter_digest", "tenant", "subject", "allowed_tools", "allowed_operations", "allowed_categories", "issued_ms", "expires_ms", "max_staleness_ms", "budgets", "revoked_ms", "note"}, path); err != nil {
+		return out, err
+	}
+	f0, err := Req(m, "id", path, DecId)
+	if err != nil {
+		return out, err
+	}
+	out.Id = f0
+	f1, err := Opt(m, "parent_lease", path, DecId)
+	if err != nil {
+		return out, err
+	}
+	out.ParentLease = f1
+	f2, err := Req(m, "charter_digest", path, DecDigest)
+	if err != nil {
+		return out, err
+	}
+	out.CharterDigest = f2
+	f3, err := Req(m, "tenant", path, DecId)
+	if err != nil {
+		return out, err
+	}
+	out.Tenant = f3
+	f4, err := Req(m, "subject", path, DecId)
+	if err != nil {
+		return out, err
+	}
+	out.Subject = f4
+	f5, err := Req(m, "allowed_tools", path, func(j0 Json, p0 string) ([]string, error) { return DecList(j0, p0, DecId) })
+	if err != nil {
+		return out, err
+	}
+	out.AllowedTools = f5
+	f6, err := Req(m, "allowed_operations", path, func(j0 Json, p0 string) ([]string, error) { return DecList(j0, p0, DecString) })
+	if err != nil {
+		return out, err
+	}
+	out.AllowedOperations = f6
+	f7, err := Req(m, "allowed_categories", path, func(j0 Json, p0 string) ([]string, error) { return DecList(j0, p0, DecString) })
+	if err != nil {
+		return out, err
+	}
+	out.AllowedCategories = f7
+	f8, err := Req(m, "issued_ms", path, DecU64)
+	if err != nil {
+		return out, err
+	}
+	out.IssuedMs = f8
+	f9, err := Req(m, "expires_ms", path, DecU64)
+	if err != nil {
+		return out, err
+	}
+	out.ExpiresMs = f9
+	f10, err := Opt(m, "max_staleness_ms", path, DecU64)
+	if err != nil {
+		return out, err
+	}
+	out.MaxStalenessMs = f10
+	f11, err := Req(m, "budgets", path, func(j0 Json, p0 string) ([]ResourceBudget, error) { return DecList(j0, p0, DecodeResourceBudget) })
+	if err != nil {
+		return out, err
+	}
+	out.Budgets = f11
+	f12, err := Opt(m, "revoked_ms", path, DecU64)
+	if err != nil {
+		return out, err
+	}
+	out.RevokedMs = f12
+	f13, err := Opt(m, "note", path, DecString)
+	if err != nil {
+		return out, err
+	}
+	out.Note = f13
+	return out, nil
+}
+
+func DecodeAuthorityLeaseBytes(b []byte) (AuthorityLease, error) {
+	var zero AuthorityLease
+	j, err := Parse(b)
+	if err != nil {
+		return zero, err
+	}
+	return DecodeAuthorityLease(j, "$")
+}
+
+// VerifiedRead: An authoritative read observation cached by the Guard or boundary adapter for freshness watchdogs and wire-level provenance argument pinning.
+type VerifiedRead struct {
+	Source string
+	Operation string
+	EntityKey string
+	Fields map[string]Value
+	SnapshotDigest *string
+	ObservedMs uint64
+	Provenance ProvenanceTier
+}
+
+func EncodeVerifiedRead(v VerifiedRead) Json {
+	m := make(map[string]Json, 7)
+	m["source"] = EncId(v.Source)
+	m["operation"] = EncString(v.Operation)
+	m["entity_key"] = EncString(v.EntityKey)
+	m["fields"] = EncMap(v.Fields, func(e0 Value) Json { return EncodeValue(e0) })
+	if v.SnapshotDigest != nil {
+		m["snapshot_digest"] = EncDigest(*(v.SnapshotDigest))
+	}
+	m["observed_ms"] = EncU64(v.ObservedMs)
+	m["provenance"] = EncodeProvenanceTier(v.Provenance)
+	return JObj(m)
+}
+
+func (v VerifiedRead) Encode() []byte {
+	return ToCanonical(EncodeVerifiedRead(v))
+}
+
+func DecodeVerifiedRead(j Json, path string) (VerifiedRead, error) {
+	var out VerifiedRead
+	m, err := Obj(j, path)
+	if err != nil {
+		return out, err
+	}
+	if err := OnlyFields(m, []string{"source", "operation", "entity_key", "fields", "snapshot_digest", "observed_ms", "provenance"}, path); err != nil {
+		return out, err
+	}
+	f0, err := Req(m, "source", path, DecId)
+	if err != nil {
+		return out, err
+	}
+	out.Source = f0
+	f1, err := Req(m, "operation", path, DecString)
+	if err != nil {
+		return out, err
+	}
+	out.Operation = f1
+	f2, err := Req(m, "entity_key", path, DecString)
+	if err != nil {
+		return out, err
+	}
+	out.EntityKey = f2
+	f3, err := Req(m, "fields", path, func(j0 Json, p0 string) (map[string]Value, error) { return DecMap(j0, p0, DecodeValue) })
+	if err != nil {
+		return out, err
+	}
+	out.Fields = f3
+	f4, err := Opt(m, "snapshot_digest", path, DecDigest)
+	if err != nil {
+		return out, err
+	}
+	out.SnapshotDigest = f4
+	f5, err := Req(m, "observed_ms", path, DecU64)
+	if err != nil {
+		return out, err
+	}
+	out.ObservedMs = f5
+	f6, err := Req(m, "provenance", path, DecodeProvenanceTier)
+	if err != nil {
+		return out, err
+	}
+	out.Provenance = f6
+	return out, nil
+}
+
+func DecodeVerifiedReadBytes(b []byte) (VerifiedRead, error) {
+	var zero VerifiedRead
+	j, err := Parse(b)
+	if err != nil {
+		return zero, err
+	}
+	return DecodeVerifiedRead(j, "$")
+}
+
+// FreshnessRule: Watchdog rule requiring a side-effecting call to rest on a VerifiedRead younger than max_staleness_ms (and optionally matching an exact snapshot_digest). Stale or clock-skewed reads decay to Kleene unknown.
+type FreshnessRule struct {
+	Id string
+	Tool string
+	Operation string
+	SourceOperation string
+	KeyField string
+	MaxStalenessMs uint64
+	RequireSnapshotMatch bool
+	MinProvenance ProvenanceTier
+}
+
+func EncodeFreshnessRule(v FreshnessRule) Json {
+	m := make(map[string]Json, 8)
+	m["id"] = EncId(v.Id)
+	m["tool"] = EncId(v.Tool)
+	m["operation"] = EncString(v.Operation)
+	m["source_operation"] = EncString(v.SourceOperation)
+	m["key_field"] = EncString(v.KeyField)
+	m["max_staleness_ms"] = EncU64(v.MaxStalenessMs)
+	m["require_snapshot_match"] = EncBool(v.RequireSnapshotMatch)
+	m["min_provenance"] = EncodeProvenanceTier(v.MinProvenance)
+	return JObj(m)
+}
+
+func (v FreshnessRule) Encode() []byte {
+	return ToCanonical(EncodeFreshnessRule(v))
+}
+
+func DecodeFreshnessRule(j Json, path string) (FreshnessRule, error) {
+	var out FreshnessRule
+	m, err := Obj(j, path)
+	if err != nil {
+		return out, err
+	}
+	if err := OnlyFields(m, []string{"id", "tool", "operation", "source_operation", "key_field", "max_staleness_ms", "require_snapshot_match", "min_provenance"}, path); err != nil {
+		return out, err
+	}
+	f0, err := Req(m, "id", path, DecId)
+	if err != nil {
+		return out, err
+	}
+	out.Id = f0
+	f1, err := Req(m, "tool", path, DecId)
+	if err != nil {
+		return out, err
+	}
+	out.Tool = f1
+	f2, err := Req(m, "operation", path, DecString)
+	if err != nil {
+		return out, err
+	}
+	out.Operation = f2
+	f3, err := Req(m, "source_operation", path, DecString)
+	if err != nil {
+		return out, err
+	}
+	out.SourceOperation = f3
+	f4, err := Req(m, "key_field", path, DecString)
+	if err != nil {
+		return out, err
+	}
+	out.KeyField = f4
+	f5, err := Req(m, "max_staleness_ms", path, DecU64)
+	if err != nil {
+		return out, err
+	}
+	out.MaxStalenessMs = f5
+	f6, err := Req(m, "require_snapshot_match", path, DecBool)
+	if err != nil {
+		return out, err
+	}
+	out.RequireSnapshotMatch = f6
+	f7, err := Req(m, "min_provenance", path, DecodeProvenanceTier)
+	if err != nil {
+		return out, err
+	}
+	out.MinProvenance = f7
+	return out, nil
+}
+
+func DecodeFreshnessRuleBytes(b []byte) (FreshnessRule, error) {
+	var zero FreshnessRule
+	j, err := Parse(b)
+	if err != nil {
+		return zero, err
+	}
+	return DecodeFreshnessRule(j, "$")
+}
+
+// ProvenanceRule: Wire-level taint/noninterference rule pinning a consequential write argument to a value observed in an authoritative VerifiedRead within the active session. allow_numeric_le permits exact numeric subsets (e.g. partial refund <= verified order total).
+type ProvenanceRule struct {
+	Id string
+	Tool string
+	Operation string
+	Field string
+	SourceOperation string
+	SourceField string
+	KeyField *string
+	MinProvenance ProvenanceTier
+	MaxStalenessMs *uint64
+	AllowNumericLe bool
+}
+
+func EncodeProvenanceRule(v ProvenanceRule) Json {
+	m := make(map[string]Json, 10)
+	m["id"] = EncId(v.Id)
+	m["tool"] = EncId(v.Tool)
+	m["operation"] = EncString(v.Operation)
+	m["field"] = EncString(v.Field)
+	m["source_operation"] = EncString(v.SourceOperation)
+	m["source_field"] = EncString(v.SourceField)
+	if v.KeyField != nil {
+		m["key_field"] = EncString(*(v.KeyField))
+	}
+	m["min_provenance"] = EncodeProvenanceTier(v.MinProvenance)
+	if v.MaxStalenessMs != nil {
+		m["max_staleness_ms"] = EncU64(*(v.MaxStalenessMs))
+	}
+	m["allow_numeric_le"] = EncBool(v.AllowNumericLe)
+	return JObj(m)
+}
+
+func (v ProvenanceRule) Encode() []byte {
+	return ToCanonical(EncodeProvenanceRule(v))
+}
+
+func DecodeProvenanceRule(j Json, path string) (ProvenanceRule, error) {
+	var out ProvenanceRule
+	m, err := Obj(j, path)
+	if err != nil {
+		return out, err
+	}
+	if err := OnlyFields(m, []string{"id", "tool", "operation", "field", "source_operation", "source_field", "key_field", "min_provenance", "max_staleness_ms", "allow_numeric_le"}, path); err != nil {
+		return out, err
+	}
+	f0, err := Req(m, "id", path, DecId)
+	if err != nil {
+		return out, err
+	}
+	out.Id = f0
+	f1, err := Req(m, "tool", path, DecId)
+	if err != nil {
+		return out, err
+	}
+	out.Tool = f1
+	f2, err := Req(m, "operation", path, DecString)
+	if err != nil {
+		return out, err
+	}
+	out.Operation = f2
+	f3, err := Req(m, "field", path, DecString)
+	if err != nil {
+		return out, err
+	}
+	out.Field = f3
+	f4, err := Req(m, "source_operation", path, DecString)
+	if err != nil {
+		return out, err
+	}
+	out.SourceOperation = f4
+	f5, err := Req(m, "source_field", path, DecString)
+	if err != nil {
+		return out, err
+	}
+	out.SourceField = f5
+	f6, err := Opt(m, "key_field", path, DecString)
+	if err != nil {
+		return out, err
+	}
+	out.KeyField = f6
+	f7, err := Req(m, "min_provenance", path, DecodeProvenanceTier)
+	if err != nil {
+		return out, err
+	}
+	out.MinProvenance = f7
+	f8, err := Opt(m, "max_staleness_ms", path, DecU64)
+	if err != nil {
+		return out, err
+	}
+	out.MaxStalenessMs = f8
+	f9, err := Req(m, "allow_numeric_le", path, DecBool)
+	if err != nil {
+		return out, err
+	}
+	out.AllowNumericLe = f9
+	return out, nil
+}
+
+func DecodeProvenanceRuleBytes(b []byte) (ProvenanceRule, error) {
+	var zero ProvenanceRule
+	j, err := Parse(b)
+	if err != nil {
+		return zero, err
+	}
+	return DecodeProvenanceRule(j, "$")
+}
+
+// SequenceRule: Statically bounded O(1) finite-state call-ordering monitor. required_prior names operations that must have succeeded earlier (within window_ms if set); forbidden_after names tainting operations after which this call is locked (within window_ms if set).
+type SequenceRule struct {
+	Id string
+	Tool string
+	Operation string
+	RequiredPrior []string
+	ForbiddenAfter []string
+	WindowMs *uint64
+	MatchKeyField *string
+}
+
+func EncodeSequenceRule(v SequenceRule) Json {
+	m := make(map[string]Json, 7)
+	m["id"] = EncId(v.Id)
+	m["tool"] = EncId(v.Tool)
+	m["operation"] = EncString(v.Operation)
+	m["required_prior"] = EncList(v.RequiredPrior, func(e0 string) Json { return EncString(e0) })
+	m["forbidden_after"] = EncList(v.ForbiddenAfter, func(e0 string) Json { return EncString(e0) })
+	if v.WindowMs != nil {
+		m["window_ms"] = EncU64(*(v.WindowMs))
+	}
+	if v.MatchKeyField != nil {
+		m["match_key_field"] = EncString(*(v.MatchKeyField))
+	}
+	return JObj(m)
+}
+
+func (v SequenceRule) Encode() []byte {
+	return ToCanonical(EncodeSequenceRule(v))
+}
+
+func DecodeSequenceRule(j Json, path string) (SequenceRule, error) {
+	var out SequenceRule
+	m, err := Obj(j, path)
+	if err != nil {
+		return out, err
+	}
+	if err := OnlyFields(m, []string{"id", "tool", "operation", "required_prior", "forbidden_after", "window_ms", "match_key_field"}, path); err != nil {
+		return out, err
+	}
+	f0, err := Req(m, "id", path, DecId)
+	if err != nil {
+		return out, err
+	}
+	out.Id = f0
+	f1, err := Req(m, "tool", path, DecId)
+	if err != nil {
+		return out, err
+	}
+	out.Tool = f1
+	f2, err := Req(m, "operation", path, DecString)
+	if err != nil {
+		return out, err
+	}
+	out.Operation = f2
+	f3, err := Req(m, "required_prior", path, func(j0 Json, p0 string) ([]string, error) { return DecList(j0, p0, DecString) })
+	if err != nil {
+		return out, err
+	}
+	out.RequiredPrior = f3
+	f4, err := Req(m, "forbidden_after", path, func(j0 Json, p0 string) ([]string, error) { return DecList(j0, p0, DecString) })
+	if err != nil {
+		return out, err
+	}
+	out.ForbiddenAfter = f4
+	f5, err := Opt(m, "window_ms", path, DecU64)
+	if err != nil {
+		return out, err
+	}
+	out.WindowMs = f5
+	f6, err := Opt(m, "match_key_field", path, DecString)
+	if err != nil {
+		return out, err
+	}
+	out.MatchKeyField = f6
+	return out, nil
+}
+
+func DecodeSequenceRuleBytes(b []byte) (SequenceRule, error) {
+	var zero SequenceRule
+	j, err := Parse(b)
+	if err != nil {
+		return zero, err
+	}
+	return DecodeSequenceRule(j, "$")
+}
+
+// SimplexFallback: Deterministic fallback route selected by the Guard when an operation trips one of the declared triggers, avoiding both unsafe fail-open and blind SLA-breaking freezes.
+type SimplexFallback struct {
+	Operation string
+	Mode FallbackMode
+	Target string
+	Triggers []FallbackTrigger
+	Description *string
+}
+
+func EncodeSimplexFallback(v SimplexFallback) Json {
+	m := make(map[string]Json, 5)
+	m["operation"] = EncString(v.Operation)
+	m["mode"] = EncodeFallbackMode(v.Mode)
+	m["target"] = EncString(v.Target)
+	m["triggers"] = EncList(v.Triggers, func(e0 FallbackTrigger) Json { return EncodeFallbackTrigger(e0) })
+	if v.Description != nil {
+		m["description"] = EncString(*(v.Description))
+	}
+	return JObj(m)
+}
+
+func (v SimplexFallback) Encode() []byte {
+	return ToCanonical(EncodeSimplexFallback(v))
+}
+
+func DecodeSimplexFallback(j Json, path string) (SimplexFallback, error) {
+	var out SimplexFallback
+	m, err := Obj(j, path)
+	if err != nil {
+		return out, err
+	}
+	if err := OnlyFields(m, []string{"operation", "mode", "target", "triggers", "description"}, path); err != nil {
+		return out, err
+	}
+	f0, err := Req(m, "operation", path, DecString)
+	if err != nil {
+		return out, err
+	}
+	out.Operation = f0
+	f1, err := Req(m, "mode", path, DecodeFallbackMode)
+	if err != nil {
+		return out, err
+	}
+	out.Mode = f1
+	f2, err := Req(m, "target", path, DecString)
+	if err != nil {
+		return out, err
+	}
+	out.Target = f2
+	f3, err := Req(m, "triggers", path, func(j0 Json, p0 string) ([]FallbackTrigger, error) { return DecList(j0, p0, DecodeFallbackTrigger) })
+	if err != nil {
+		return out, err
+	}
+	out.Triggers = f3
+	f4, err := Opt(m, "description", path, DecString)
+	if err != nil {
+		return out, err
+	}
+	out.Description = f4
+	return out, nil
+}
+
+func DecodeSimplexFallbackBytes(b []byte) (SimplexFallback, error) {
+	var zero SimplexFallback
+	j, err := Parse(b)
+	if err != nil {
+		return zero, err
+	}
+	return DecodeSimplexFallback(j, "$")
+}
+
+// CategoryRevocation: Out-of-band category-scoped circuit breaker (e.g. money_movement, external_comms, infra_mutation) revoking write authority for listed operations without taking down unrelated or read-only capabilities.
+type CategoryRevocation struct {
+	Category string
+	Revoked bool
+	Reason string
+	By string
+	AtMs uint64
+	Operations []string
+}
+
+func EncodeCategoryRevocation(v CategoryRevocation) Json {
+	m := make(map[string]Json, 6)
+	m["category"] = EncString(v.Category)
+	m["revoked"] = EncBool(v.Revoked)
+	m["reason"] = EncString(v.Reason)
+	m["by"] = EncId(v.By)
+	m["at_ms"] = EncU64(v.AtMs)
+	m["operations"] = EncList(v.Operations, func(e0 string) Json { return EncString(e0) })
+	return JObj(m)
+}
+
+func (v CategoryRevocation) Encode() []byte {
+	return ToCanonical(EncodeCategoryRevocation(v))
+}
+
+func DecodeCategoryRevocation(j Json, path string) (CategoryRevocation, error) {
+	var out CategoryRevocation
+	m, err := Obj(j, path)
+	if err != nil {
+		return out, err
+	}
+	if err := OnlyFields(m, []string{"category", "revoked", "reason", "by", "at_ms", "operations"}, path); err != nil {
+		return out, err
+	}
+	f0, err := Req(m, "category", path, DecString)
+	if err != nil {
+		return out, err
+	}
+	out.Category = f0
+	f1, err := Req(m, "revoked", path, DecBool)
+	if err != nil {
+		return out, err
+	}
+	out.Revoked = f1
+	f2, err := Req(m, "reason", path, DecString)
+	if err != nil {
+		return out, err
+	}
+	out.Reason = f2
+	f3, err := Req(m, "by", path, DecId)
+	if err != nil {
+		return out, err
+	}
+	out.By = f3
+	f4, err := Req(m, "at_ms", path, DecU64)
+	if err != nil {
+		return out, err
+	}
+	out.AtMs = f4
+	f5, err := Req(m, "operations", path, func(j0 Json, p0 string) ([]string, error) { return DecList(j0, p0, DecString) })
+	if err != nil {
+		return out, err
+	}
+	out.Operations = f5
+	return out, nil
+}
+
+func DecodeCategoryRevocationBytes(b []byte) (CategoryRevocation, error) {
+	var zero CategoryRevocation
+	j, err := Parse(b)
+	if err != nil {
+		return zero, err
+	}
+	return DecodeCategoryRevocation(j, "$")
+}
+
+// HardwareApprovalAssertion: Cryptographic approval assertion produced by a WebAuthn/Passkey/FIDO2 authenticator or hardware Ed25519 key bound to the exact canonical approval challenge digest (geo-hw-approval/1).
+type HardwareApprovalAssertion struct {
+	Suite HardwareAuthSuite
+	KeyId string
+	PublicKey []byte
+	ChallengeDigest string
+	AuthenticatorData *[]byte
+	ClientDataJson *[]byte
+	Signature []byte
+	RpId *string
+	UserVerified bool
+	SignedAtMs uint64
+}
+
+func EncodeHardwareApprovalAssertion(v HardwareApprovalAssertion) Json {
+	m := make(map[string]Json, 10)
+	m["suite"] = EncodeHardwareAuthSuite(v.Suite)
+	m["key_id"] = EncId(v.KeyId)
+	m["public_key"] = EncBytes(v.PublicKey)
+	m["challenge_digest"] = EncDigest(v.ChallengeDigest)
+	if v.AuthenticatorData != nil {
+		m["authenticator_data"] = EncBytes(*(v.AuthenticatorData))
+	}
+	if v.ClientDataJson != nil {
+		m["client_data_json"] = EncBytes(*(v.ClientDataJson))
+	}
+	m["signature"] = EncBytes(v.Signature)
+	if v.RpId != nil {
+		m["rp_id"] = EncString(*(v.RpId))
+	}
+	m["user_verified"] = EncBool(v.UserVerified)
+	m["signed_at_ms"] = EncU64(v.SignedAtMs)
+	return JObj(m)
+}
+
+func (v HardwareApprovalAssertion) Encode() []byte {
+	return ToCanonical(EncodeHardwareApprovalAssertion(v))
+}
+
+func DecodeHardwareApprovalAssertion(j Json, path string) (HardwareApprovalAssertion, error) {
+	var out HardwareApprovalAssertion
+	m, err := Obj(j, path)
+	if err != nil {
+		return out, err
+	}
+	if err := OnlyFields(m, []string{"suite", "key_id", "public_key", "challenge_digest", "authenticator_data", "client_data_json", "signature", "rp_id", "user_verified", "signed_at_ms"}, path); err != nil {
+		return out, err
+	}
+	f0, err := Req(m, "suite", path, DecodeHardwareAuthSuite)
+	if err != nil {
+		return out, err
+	}
+	out.Suite = f0
+	f1, err := Req(m, "key_id", path, DecId)
+	if err != nil {
+		return out, err
+	}
+	out.KeyId = f1
+	f2, err := Req(m, "public_key", path, DecBytes)
+	if err != nil {
+		return out, err
+	}
+	out.PublicKey = f2
+	f3, err := Req(m, "challenge_digest", path, DecDigest)
+	if err != nil {
+		return out, err
+	}
+	out.ChallengeDigest = f3
+	f4, err := Opt(m, "authenticator_data", path, DecBytes)
+	if err != nil {
+		return out, err
+	}
+	out.AuthenticatorData = f4
+	f5, err := Opt(m, "client_data_json", path, DecBytes)
+	if err != nil {
+		return out, err
+	}
+	out.ClientDataJson = f5
+	f6, err := Req(m, "signature", path, DecBytes)
+	if err != nil {
+		return out, err
+	}
+	out.Signature = f6
+	f7, err := Opt(m, "rp_id", path, DecString)
+	if err != nil {
+		return out, err
+	}
+	out.RpId = f7
+	f8, err := Req(m, "user_verified", path, DecBool)
+	if err != nil {
+		return out, err
+	}
+	out.UserVerified = f8
+	f9, err := Req(m, "signed_at_ms", path, DecU64)
+	if err != nil {
+		return out, err
+	}
+	out.SignedAtMs = f9
+	return out, nil
+}
+
+func DecodeHardwareApprovalAssertionBytes(b []byte) (HardwareApprovalAssertion, error) {
+	var zero HardwareApprovalAssertion
+	j, err := Parse(b)
+	if err != nil {
+		return zero, err
+	}
+	return DecodeHardwareApprovalAssertion(j, "$")
+}
+
+// StageReceipt: Three-stage cryptographic decision receipt separating (1) observed inputs & freshness, (2) authorized Guard/kernel decision, and (3) independent system-of-record confirmation.
+type StageReceipt struct {
+	ObservedInputsDigest string
+	MaxInputAgeMs *uint64
+	FreshnessOk bool
+	AuthorizedOutcome KernelVerdict
+	CharterOrPolicyDigest string
+	LeaseId *string
+	FallbackTarget *string
+	HardwareApprovalVerified bool
+	ConfirmedEffectStatus string
+	ConfirmedReceiptDigest *string
+}
+
+func EncodeStageReceipt(v StageReceipt) Json {
+	m := make(map[string]Json, 10)
+	m["observed_inputs_digest"] = EncDigest(v.ObservedInputsDigest)
+	if v.MaxInputAgeMs != nil {
+		m["max_input_age_ms"] = EncU64(*(v.MaxInputAgeMs))
+	}
+	m["freshness_ok"] = EncBool(v.FreshnessOk)
+	m["authorized_outcome"] = EncodeKernelVerdict(v.AuthorizedOutcome)
+	m["charter_or_policy_digest"] = EncDigest(v.CharterOrPolicyDigest)
+	if v.LeaseId != nil {
+		m["lease_id"] = EncId(*(v.LeaseId))
+	}
+	if v.FallbackTarget != nil {
+		m["fallback_target"] = EncString(*(v.FallbackTarget))
+	}
+	m["hardware_approval_verified"] = EncBool(v.HardwareApprovalVerified)
+	m["confirmed_effect_status"] = EncString(v.ConfirmedEffectStatus)
+	if v.ConfirmedReceiptDigest != nil {
+		m["confirmed_receipt_digest"] = EncDigest(*(v.ConfirmedReceiptDigest))
+	}
+	return JObj(m)
+}
+
+func (v StageReceipt) Encode() []byte {
+	return ToCanonical(EncodeStageReceipt(v))
+}
+
+func DecodeStageReceipt(j Json, path string) (StageReceipt, error) {
+	var out StageReceipt
+	m, err := Obj(j, path)
+	if err != nil {
+		return out, err
+	}
+	if err := OnlyFields(m, []string{"observed_inputs_digest", "max_input_age_ms", "freshness_ok", "authorized_outcome", "charter_or_policy_digest", "lease_id", "fallback_target", "hardware_approval_verified", "confirmed_effect_status", "confirmed_receipt_digest"}, path); err != nil {
+		return out, err
+	}
+	f0, err := Req(m, "observed_inputs_digest", path, DecDigest)
+	if err != nil {
+		return out, err
+	}
+	out.ObservedInputsDigest = f0
+	f1, err := Opt(m, "max_input_age_ms", path, DecU64)
+	if err != nil {
+		return out, err
+	}
+	out.MaxInputAgeMs = f1
+	f2, err := Req(m, "freshness_ok", path, DecBool)
+	if err != nil {
+		return out, err
+	}
+	out.FreshnessOk = f2
+	f3, err := Req(m, "authorized_outcome", path, DecodeKernelVerdict)
+	if err != nil {
+		return out, err
+	}
+	out.AuthorizedOutcome = f3
+	f4, err := Req(m, "charter_or_policy_digest", path, DecDigest)
+	if err != nil {
+		return out, err
+	}
+	out.CharterOrPolicyDigest = f4
+	f5, err := Opt(m, "lease_id", path, DecId)
+	if err != nil {
+		return out, err
+	}
+	out.LeaseId = f5
+	f6, err := Opt(m, "fallback_target", path, DecString)
+	if err != nil {
+		return out, err
+	}
+	out.FallbackTarget = f6
+	f7, err := Req(m, "hardware_approval_verified", path, DecBool)
+	if err != nil {
+		return out, err
+	}
+	out.HardwareApprovalVerified = f7
+	f8, err := Req(m, "confirmed_effect_status", path, DecString)
+	if err != nil {
+		return out, err
+	}
+	out.ConfirmedEffectStatus = f8
+	f9, err := Opt(m, "confirmed_receipt_digest", path, DecDigest)
+	if err != nil {
+		return out, err
+	}
+	out.ConfirmedReceiptDigest = f9
+	return out, nil
+}
+
+func DecodeStageReceiptBytes(b []byte) (StageReceipt, error) {
+	var zero StageReceipt
+	j, err := Parse(b)
+	if err != nil {
+		return zero, err
+	}
+	return DecodeStageReceipt(j, "$")
+}
+
+// KernelDecision: Deterministic output of one portable AuthorityKernel evaluation step (shared across Rust, WebAssembly, embedded no_std, and SDK bindings).
+type KernelDecision struct {
+	Verdict KernelVerdict
+	Trigger *FallbackTrigger
+	Fallback *SimplexFallback
+	Reasons []string
+	StageReceipt StageReceipt
+}
+
+func EncodeKernelDecision(v KernelDecision) Json {
+	m := make(map[string]Json, 5)
+	m["verdict"] = EncodeKernelVerdict(v.Verdict)
+	if v.Trigger != nil {
+		m["trigger"] = EncodeFallbackTrigger(*(v.Trigger))
+	}
+	if v.Fallback != nil {
+		m["fallback"] = EncodeSimplexFallback(*(v.Fallback))
+	}
+	m["reasons"] = EncList(v.Reasons, func(e0 string) Json { return EncString(e0) })
+	m["stage_receipt"] = EncodeStageReceipt(v.StageReceipt)
+	return JObj(m)
+}
+
+func (v KernelDecision) Encode() []byte {
+	return ToCanonical(EncodeKernelDecision(v))
+}
+
+func DecodeKernelDecision(j Json, path string) (KernelDecision, error) {
+	var out KernelDecision
+	m, err := Obj(j, path)
+	if err != nil {
+		return out, err
+	}
+	if err := OnlyFields(m, []string{"verdict", "trigger", "fallback", "reasons", "stage_receipt"}, path); err != nil {
+		return out, err
+	}
+	f0, err := Req(m, "verdict", path, DecodeKernelVerdict)
+	if err != nil {
+		return out, err
+	}
+	out.Verdict = f0
+	f1, err := Opt(m, "trigger", path, DecodeFallbackTrigger)
+	if err != nil {
+		return out, err
+	}
+	out.Trigger = f1
+	f2, err := Opt(m, "fallback", path, DecodeSimplexFallback)
+	if err != nil {
+		return out, err
+	}
+	out.Fallback = f2
+	f3, err := Req(m, "reasons", path, func(j0 Json, p0 string) ([]string, error) { return DecList(j0, p0, DecString) })
+	if err != nil {
+		return out, err
+	}
+	out.Reasons = f3
+	f4, err := Req(m, "stage_receipt", path, DecodeStageReceipt)
+	if err != nil {
+		return out, err
+	}
+	out.StageReceipt = f4
+	return out, nil
+}
+
+func DecodeKernelDecisionBytes(b []byte) (KernelDecision, error) {
+	var zero KernelDecision
+	j, err := Parse(b)
+	if err != nil {
+		return zero, err
+	}
+	return DecodeKernelDecision(j, "$")
+}
+
 // RoundtripNamed decodes data as the named contract type and re-encodes canonically.
 func RoundtripNamed(typeName string, data []byte) ([]byte, error) {
 	j, err := Parse(data)
@@ -21765,6 +22944,102 @@ func RoundtripNamed(typeName string, data []byte) ([]byte, error) {
 			return nil, err
 		}
 		return ToCanonical(EncodeAuthorityStepDown(v)), nil
+	case "ProvenanceTier":
+		v, err := DecodeProvenanceTier(j, "$")
+		if err != nil {
+			return nil, err
+		}
+		return ToCanonical(EncodeProvenanceTier(v)), nil
+	case "FallbackMode":
+		v, err := DecodeFallbackMode(j, "$")
+		if err != nil {
+			return nil, err
+		}
+		return ToCanonical(EncodeFallbackMode(v)), nil
+	case "FallbackTrigger":
+		v, err := DecodeFallbackTrigger(j, "$")
+		if err != nil {
+			return nil, err
+		}
+		return ToCanonical(EncodeFallbackTrigger(v)), nil
+	case "HardwareAuthSuite":
+		v, err := DecodeHardwareAuthSuite(j, "$")
+		if err != nil {
+			return nil, err
+		}
+		return ToCanonical(EncodeHardwareAuthSuite(v)), nil
+	case "KernelVerdict":
+		v, err := DecodeKernelVerdict(j, "$")
+		if err != nil {
+			return nil, err
+		}
+		return ToCanonical(EncodeKernelVerdict(v)), nil
+	case "ResourceBudget":
+		v, err := DecodeResourceBudget(j, "$")
+		if err != nil {
+			return nil, err
+		}
+		return ToCanonical(EncodeResourceBudget(v)), nil
+	case "AuthorityLease":
+		v, err := DecodeAuthorityLease(j, "$")
+		if err != nil {
+			return nil, err
+		}
+		return ToCanonical(EncodeAuthorityLease(v)), nil
+	case "VerifiedRead":
+		v, err := DecodeVerifiedRead(j, "$")
+		if err != nil {
+			return nil, err
+		}
+		return ToCanonical(EncodeVerifiedRead(v)), nil
+	case "FreshnessRule":
+		v, err := DecodeFreshnessRule(j, "$")
+		if err != nil {
+			return nil, err
+		}
+		return ToCanonical(EncodeFreshnessRule(v)), nil
+	case "ProvenanceRule":
+		v, err := DecodeProvenanceRule(j, "$")
+		if err != nil {
+			return nil, err
+		}
+		return ToCanonical(EncodeProvenanceRule(v)), nil
+	case "SequenceRule":
+		v, err := DecodeSequenceRule(j, "$")
+		if err != nil {
+			return nil, err
+		}
+		return ToCanonical(EncodeSequenceRule(v)), nil
+	case "SimplexFallback":
+		v, err := DecodeSimplexFallback(j, "$")
+		if err != nil {
+			return nil, err
+		}
+		return ToCanonical(EncodeSimplexFallback(v)), nil
+	case "CategoryRevocation":
+		v, err := DecodeCategoryRevocation(j, "$")
+		if err != nil {
+			return nil, err
+		}
+		return ToCanonical(EncodeCategoryRevocation(v)), nil
+	case "HardwareApprovalAssertion":
+		v, err := DecodeHardwareApprovalAssertion(j, "$")
+		if err != nil {
+			return nil, err
+		}
+		return ToCanonical(EncodeHardwareApprovalAssertion(v)), nil
+	case "StageReceipt":
+		v, err := DecodeStageReceipt(j, "$")
+		if err != nil {
+			return nil, err
+		}
+		return ToCanonical(EncodeStageReceipt(v)), nil
+	case "KernelDecision":
+		v, err := DecodeKernelDecision(j, "$")
+		if err != nil {
+			return nil, err
+		}
+		return ToCanonical(EncodeKernelDecision(v)), nil
 	case "Value":
 		v, err := DecodeValue(j, "$")
 		if err != nil {

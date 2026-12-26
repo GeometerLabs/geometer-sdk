@@ -499,3 +499,123 @@ func TestParseRejectsDuplicateKeysNullOptionalsAndMissingModuleEnabled(t *testin
 		})
 	}
 }
+
+func TestParseHardwarePrimitivesADR0072(t *testing.T) {
+	// Inject all optional ADR-0072 Charter fields (simplex_fallback, hardware_approval,
+	// leases, freshness, revocation_categories) and verify strict parsing, canonical digest
+	// stability, and fail-closed rejection of invalid fields.
+	extended := strings.Replace(validRefundCharterJSON, `"on_unknown_outcome": "reconcile_first"`, `"on_unknown_outcome": "reconcile_first",
+    "simplex_fallback": {
+      "target": "payments.orders.reconcile_status",
+      "mode": "reconcile_lookup",
+      "triggers": ["stale_context", "category_revoked"],
+      "description": "Re-check authoritative order record on stale state"
+    },
+    "hardware_approval": {
+      "required": true,
+      "methods": ["webauthn_es256", "webauthn_ed25519"],
+      "rp_id": "approvals.example.com"
+    }`, 1)
+	extended = strings.Replace(extended, `"target_level": "G4"`, `"leases": {
+    "default_ttl_seconds": 900,
+    "max_ttl_seconds": 3600,
+    "allow_attenuation": true,
+    "resource_caps": {
+      "currency_minor_units": 50000,
+      "effect_count": 25,
+      "llm_tokens": 200000,
+      "records_read": 500
+    }
+  },
+  "freshness": {
+    "max_staleness_ms": 15000,
+    "require_snapshot_match": true
+  },
+  "revocation_categories": ["money_movement"],
+  "target_level": "G4"`, 1)
+
+	c, err := Parse([]byte(extended))
+	if err != nil {
+		t.Fatalf("Parse valid ADR-0072 charter: %v", err)
+	}
+	if c.Autonomy.SimplexFallback == nil || c.Autonomy.SimplexFallback.Mode != "reconcile_lookup" {
+		t.Fatalf("unexpected simplex_fallback: %+v", c.Autonomy.SimplexFallback)
+	}
+	if c.Autonomy.HardwareApproval == nil || !c.Autonomy.HardwareApproval.Required {
+		t.Fatalf("unexpected hardware_approval: %+v", c.Autonomy.HardwareApproval)
+	}
+	if c.Leases == nil || c.Leases.ResourceCaps == nil || *c.Leases.ResourceCaps.CurrencyMinorUnits != 50000 {
+		t.Fatalf("unexpected leases: %+v", c.Leases)
+	}
+	if c.Freshness == nil || c.Freshness.MaxStalenessMs != 15000 {
+		t.Fatalf("unexpected freshness: %+v", c.Freshness)
+	}
+	if len(c.RevocationCategories) != 1 || c.RevocationCategories[0] != "money_movement" {
+		t.Fatalf("unexpected revocation_categories: %+v", c.RevocationCategories)
+	}
+
+	d1, err := c.Digest()
+	if err != nil {
+		t.Fatalf("Digest 1: %v", err)
+	}
+	canon, err := c.CanonicalJSON()
+	if err != nil {
+		t.Fatalf("CanonicalJSON: %v", err)
+	}
+	c2, err := Parse(canon)
+	if err != nil {
+		t.Fatalf("re-parse canonical ADR-0072 charter: %v", err)
+	}
+	d2, err := c2.Digest()
+	if err != nil {
+		t.Fatalf("Digest 2: %v", err)
+	}
+	if d1 != d2 {
+		t.Fatalf("non-deterministic ADR-0072 charter digest: %s != %s", d1, d2)
+	}
+
+	// Negative ADR-0072 cases must fail closed with ErrInvalidCharter.
+	negatives := []struct {
+		name string
+		edit func(string) string
+	}{
+		{
+			name: "default_ttl_seconds > max_ttl_seconds",
+			edit: func(s string) string {
+				return strings.Replace(s, `"default_ttl_seconds": 900`, `"default_ttl_seconds": 7200`, 1)
+			},
+		},
+		{
+			name: "hardware_approval required without methods",
+			edit: func(s string) string {
+				return strings.Replace(s, `"methods": ["webauthn_es256", "webauthn_ed25519"],`, ``, 1)
+			},
+		},
+		{
+			name: "zero freshness max_staleness_ms",
+			edit: func(s string) string {
+				return strings.Replace(s, `"max_staleness_ms": 15000`, `"max_staleness_ms": 0`, 1)
+			},
+		},
+		{
+			name: "duplicate simplex_fallback trigger",
+			edit: func(s string) string {
+				return strings.Replace(s, `["stale_context", "category_revoked"]`, `["stale_context", "stale_context"]`, 1)
+			},
+		},
+		{
+			name: "unknown simplex_fallback mode",
+			edit: func(s string) string {
+				return strings.Replace(s, `"reconcile_lookup"`, `"blind_retry"`, 1)
+			},
+		},
+	}
+
+	for _, tc := range negatives {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := Parse([]byte(tc.edit(extended))); !errors.Is(err, ErrInvalidCharter) {
+				t.Fatalf("%s: expected ErrInvalidCharter, got %v", tc.name, err)
+			}
+		})
+	}
+}

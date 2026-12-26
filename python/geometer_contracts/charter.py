@@ -98,6 +98,31 @@ CHARTER_RUNNER_KINDS: tuple[str, ...] = (
     "custom",
 )
 
+# Allowed deterministic Simplex fallback modes (ADR-0072).
+CHARTER_FALLBACK_MODES: tuple[str, ...] = (
+    "deterministic_handler",
+    "reduce_only",
+    "read_only_fallback",
+    "reconcile_lookup",
+)
+
+# Allowed operational triggers activating a Simplex fallback (ADR-0072).
+CHARTER_FALLBACK_TRIGGERS: tuple[str, ...] = (
+    "unknown_outcome",
+    "boundary_breach",
+    "stale_context",
+    "budget_exhausted",
+    "model_timeout",
+    "category_revoked",
+)
+
+# Allowed call-bound hardware approval cryptographic suites (ADR-0072).
+CHARTER_HARDWARE_APPROVAL_METHODS: tuple[str, ...] = (
+    "webauthn_es256",
+    "webauthn_ed25519",
+    "ed25519_key",
+)
+
 _ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}", re.ASCII)
 
 _ROOT_KEYS = frozenset(
@@ -113,11 +138,32 @@ _ROOT_KEYS = frozenset(
         "tests",
         "coverage",
         "target_level",
+        "leases",
+        "freshness",
+        "revocation_categories",
     }
 )
 _OWNER_KEYS = frozenset({"role", "approval_system", "contact"})
 _ACTION_KEYS = frozenset({"name", "target", "system_of_record", "description"})
-_AUTONOMY_KEYS = frozenset({"allow", "require_human", "forbid", "on_unknown_outcome"})
+_AUTONOMY_KEYS = frozenset(
+    {
+        "allow",
+        "require_human",
+        "forbid",
+        "on_unknown_outcome",
+        "simplex_fallback",
+        "hardware_approval",
+    }
+)
+_SIMPLEX_FALLBACK_KEYS = frozenset({"target", "mode", "triggers", "description"})
+_HARDWARE_APPROVAL_KEYS = frozenset({"required", "methods", "rp_id"})
+_LEASES_KEYS = frozenset(
+    {"default_ttl_seconds", "max_ttl_seconds", "allow_attenuation", "resource_caps"}
+)
+_RESOURCE_CAPS_KEYS = frozenset(
+    {"currency_minor_units", "effect_count", "llm_tokens", "compute_ms", "records_read"}
+)
+_FRESHNESS_KEYS = frozenset({"max_staleness_ms", "require_snapshot_match"})
 _MODULES_KEYS = frozenset({"memory", "privacy", "signing"})
 _MEMORY_KEYS = frozenset({"enabled", "scope", "max_retention_days", "provenance_required"})
 _PRIVACY_KEYS = frozenset(
@@ -395,6 +441,73 @@ def validate_charter(charter: Any) -> dict[str, Any]:
                 errors,
             )
 
+        # Optional ADR-0072 Simplex fallback configuration
+        if "simplex_fallback" in autonomy:
+            fb = autonomy["simplex_fallback"]
+            if not isinstance(fb, dict):
+                errors.append("$.autonomy.simplex_fallback: expected object")
+            else:
+                _check_unknown_keys(
+                    fb, _SIMPLEX_FALLBACK_KEYS, "$.autonomy.simplex_fallback", errors
+                )
+                _require_non_blank_str(fb, "target", "$.autonomy.simplex_fallback", errors)
+                if "mode" not in fb:
+                    errors.append("$.autonomy.simplex_fallback.mode: missing required field")
+                else:
+                    _check_enum(
+                        fb["mode"],
+                        CHARTER_FALLBACK_MODES,
+                        "$.autonomy.simplex_fallback.mode",
+                        errors,
+                    )
+                _check_string_array(
+                    fb,
+                    "triggers",
+                    "$.autonomy.simplex_fallback",
+                    errors,
+                    required=True,
+                    min_items=1,
+                    unique_items=True,
+                    allowed_values=CHARTER_FALLBACK_TRIGGERS,
+                )
+                if "description" in fb:
+                    _require_non_blank_str(
+                        fb, "description", "$.autonomy.simplex_fallback", errors
+                    )
+
+        # Optional ADR-0072 call-bound hardware approval configuration
+        if "hardware_approval" in autonomy:
+            hw = autonomy["hardware_approval"]
+            if not isinstance(hw, dict):
+                errors.append("$.autonomy.hardware_approval: expected object")
+            else:
+                _check_unknown_keys(
+                    hw, _HARDWARE_APPROVAL_KEYS, "$.autonomy.hardware_approval", errors
+                )
+                hw_required = _require_bool(
+                    hw, "required", "$.autonomy.hardware_approval", errors
+                )
+                _check_string_array(
+                    hw,
+                    "methods",
+                    "$.autonomy.hardware_approval",
+                    errors,
+                    required=False,
+                    min_items=1,
+                    unique_items=True,
+                    allowed_values=CHARTER_HARDWARE_APPROVAL_METHODS,
+                )
+                if hw_required is True and (
+                    "methods" not in hw
+                    or not isinstance(hw["methods"], list)
+                    or len(hw["methods"]) == 0
+                ):
+                    errors.append(
+                        "$.autonomy.hardware_approval.methods: required when hardware_approval.required is true"
+                    )
+                if "rp_id" in hw:
+                    _require_non_blank_str(hw, "rp_id", "$.autonomy.hardware_approval", errors)
+
     # modules
     modules = _require_object(charter, "modules", "$", errors)
     signing_enabled = False
@@ -517,6 +630,62 @@ def validate_charter(charter: Any) -> dict[str, Any]:
                 "$.modules.signing.suite: target_level G4 requires a non-empty modules.signing.suite"
             )
 
+    # Optional ADR-0072 AuthorityLease bounds & vector resource caps
+    if "leases" in charter:
+        leases = charter["leases"]
+        if not isinstance(leases, dict):
+            errors.append("$.leases: expected object")
+        else:
+            _check_unknown_keys(leases, _LEASES_KEYS, "$.leases", errors)
+            _optional_int(leases, "default_ttl_seconds", "$.leases", 1, errors)
+            _optional_int(leases, "max_ttl_seconds", "$.leases", 1, errors)
+            _optional_bool(leases, "allow_attenuation", "$.leases", errors)
+            default_ttl = leases.get("default_ttl_seconds")
+            max_ttl = leases.get("max_ttl_seconds")
+            if (
+                _is_strict_int(default_ttl)
+                and _is_strict_int(max_ttl)
+                and default_ttl > max_ttl
+            ):
+                errors.append(
+                    "$.leases.default_ttl_seconds: must be <= $.leases.max_ttl_seconds"
+                )
+            if "resource_caps" in leases:
+                caps = leases["resource_caps"]
+                if not isinstance(caps, dict):
+                    errors.append("$.leases.resource_caps: expected object")
+                else:
+                    _check_unknown_keys(
+                        caps, _RESOURCE_CAPS_KEYS, "$.leases.resource_caps", errors
+                    )
+                    for cap_key in _RESOURCE_CAPS_KEYS:
+                        _optional_int(caps, cap_key, "$.leases.resource_caps", 0, errors)
+
+    # Optional ADR-0072 input-freshness watchdog ceiling
+    if "freshness" in charter:
+        fresh = charter["freshness"]
+        if not isinstance(fresh, dict):
+            errors.append("$.freshness: expected object")
+        else:
+            _check_unknown_keys(fresh, _FRESHNESS_KEYS, "$.freshness", errors)
+            if "max_staleness_ms" not in fresh:
+                errors.append("$.freshness.max_staleness_ms: missing required field")
+            else:
+                _optional_int(fresh, "max_staleness_ms", "$.freshness", 1, errors)
+            _optional_bool(fresh, "require_snapshot_match", "$.freshness", errors)
+
+    # Optional ADR-0072 category-scoped circuit-breaker tags
+    if "revocation_categories" in charter:
+        _check_string_array(
+            charter,
+            "revocation_categories",
+            "$",
+            errors,
+            required=False,
+            min_items=1,
+            unique_items=True,
+        )
+
     if errors:
         raise CharterValidationError(errors)
     return charter
@@ -566,19 +735,30 @@ def _normalize_for_canonical(charter: Mapping[str, Any]) -> dict[str, Any]:
     if "signing" in modules_in:
         modules_out["signing"] = dict(modules_in["signing"])
 
-    return {
+    autonomy_out: dict[str, Any] = {
+        "allow": list(charter["autonomy"]["allow"]),
+        "require_human": list(charter["autonomy"]["require_human"]),
+        "forbid": list(charter["autonomy"]["forbid"]),
+        "on_unknown_outcome": charter["autonomy"]["on_unknown_outcome"],
+    }
+    if "simplex_fallback" in charter["autonomy"]:
+        fb = dict(charter["autonomy"]["simplex_fallback"])
+        fb["triggers"] = list(fb["triggers"])
+        autonomy_out["simplex_fallback"] = fb
+    if "hardware_approval" in charter["autonomy"]:
+        hw = dict(charter["autonomy"]["hardware_approval"])
+        if "methods" in hw:
+            hw["methods"] = list(hw["methods"])
+        autonomy_out["hardware_approval"] = hw
+
+    out: dict[str, Any] = {
         "spec": charter["spec"],
         "id": charter["id"],
         "version": charter["version"],
         "title": charter["title"],
         "owner": dict(charter["owner"]),
         "action": dict(charter["action"]),
-        "autonomy": {
-            "allow": list(charter["autonomy"]["allow"]),
-            "require_human": list(charter["autonomy"]["require_human"]),
-            "forbid": list(charter["autonomy"]["forbid"]),
-            "on_unknown_outcome": charter["autonomy"]["on_unknown_outcome"],
-        },
+        "autonomy": autonomy_out,
         "modules": modules_out,
         "tests": {
             "required_faults": list(charter["tests"]["required_faults"]),
@@ -590,6 +770,16 @@ def _normalize_for_canonical(charter: Mapping[str, Any]) -> dict[str, Any]:
         },
         "target_level": charter["target_level"],
     }
+    if "leases" in charter:
+        leases_out = dict(charter["leases"])
+        if "resource_caps" in leases_out:
+            leases_out["resource_caps"] = dict(leases_out["resource_caps"])
+        out["leases"] = leases_out
+    if "freshness" in charter:
+        out["freshness"] = dict(charter["freshness"])
+    if "revocation_categories" in charter:
+        out["revocation_categories"] = list(charter["revocation_categories"])
+    return out
 
 
 def canonical_charter_json(charter: Mapping[str, Any]) -> str:
@@ -617,6 +807,9 @@ __all__ = [
     "CHARTER_TEE_ATTESTATIONS",
     "CHARTER_REQUIRED_FAULTS",
     "CHARTER_RUNNER_KINDS",
+    "CHARTER_FALLBACK_MODES",
+    "CHARTER_FALLBACK_TRIGGERS",
+    "CHARTER_HARDWARE_APPROVAL_METHODS",
     "CharterValidationError",
     "parse_charter",
     "validate_charter",

@@ -7515,6 +7515,445 @@ def decode_authority_step_down(j, path: str) -> AuthorityStepDown:
     return AuthorityStepDown(id=req(m, "id", path, dec_id), project=req(m, "project", path, dec_string), action=req(m, "action", path, dec_string), grant=req(m, "grant", path, dec_id), from_level=req(m, "from_level", path, dec_u32), to_level=req(m, "to_level", path, dec_u32), cause=req(m, "cause", path, decode_authority_step_down_cause), rule=opt(m, "rule", path, dec_id), rule_digest=opt(m, "rule_digest", path, dec_digest), evidence=opt(m, "evidence", path, dec_string), reason=req(m, "reason", path, dec_string), breach_ms=req(m, "breach_ms", path, dec_u64), at_ms=req(m, "at_ms", path, dec_u64), guard_bundle=opt(m, "guard_bundle", path, dec_digest))
 
 
+# Ordered authority/trust lattice for observed inputs (system_of_record > verified_sensor > human_approved > deterministic_rule > untrusted_external).
+PROVENANCE_TIER_VALUES = ("untrusted_external", "deterministic_rule", "human_approved", "verified_sensor", "system_of_record")
+
+
+def encode_provenance_tier(v: str):
+    return enc_string(v)
+
+
+def decode_provenance_tier(j, path: str) -> str:
+    return dec_enum(j, path, PROVENANCE_TIER_VALUES, "ProvenanceTier")
+
+
+# Deterministic Simplex fallback mode invoked when an operation trips a boundary, stale-context watchdog, budget saturation, or category revocation.
+FALLBACK_MODE_VALUES = ("deterministic_handler", "reduce_only", "read_only_fallback", "reconcile_lookup")
+
+
+def encode_fallback_mode(v: str):
+    return enc_string(v)
+
+
+def decode_fallback_mode(j, path: str) -> str:
+    return dec_enum(j, path, FALLBACK_MODE_VALUES, "FallbackMode")
+
+
+# Condition under which a SimplexFallback route activates instead of failing open or freezing blindly.
+FALLBACK_TRIGGER_VALUES = ("unknown_outcome", "boundary_breach", "stale_context", "budget_exhausted", "model_timeout", "category_revoked")
+
+
+def encode_fallback_trigger(v: str):
+    return enc_string(v)
+
+
+def decode_fallback_trigger(j, path: str) -> str:
+    return dec_enum(j, path, FALLBACK_TRIGGER_VALUES, "FallbackTrigger")
+
+
+# Cryptographic suite used for call-bound hardware approval assertions (WebAuthn/Passkey ES256 or Ed25519, or raw Ed25519 hardware key).
+HARDWARE_AUTH_SUITE_VALUES = ("webauthn_es256", "webauthn_ed25519", "ed25519_key")
+
+
+def encode_hardware_auth_suite(v: str):
+    return enc_string(v)
+
+
+def decode_hardware_auth_suite(j, path: str) -> str:
+    return dec_enum(j, path, HARDWARE_AUTH_SUITE_VALUES, "HardwareAuthSuite")
+
+
+# Three-valued Kleene outcome plus explicit Simplex fallback for portable AuthorityKernel evaluation. unknown never promotes to allow.
+KERNEL_VERDICT_VALUES = ("allow", "deny", "hold", "simplex_fallback", "unknown")
+
+
+def encode_kernel_verdict(v: str):
+    return enc_string(v)
+
+
+def decode_kernel_verdict(j, path: str) -> str:
+    return dec_enum(j, path, KERNEL_VERDICT_VALUES, "KernelVerdict")
+
+
+@dataclass
+class ResourceBudget:
+    """One dimension of a multi-dimensional AuthorityLease vector budget (e.g. currency_minor_units, effect_count, llm_tokens, compute_ms, records_read). Exact decimal/integer Value caps; never float."""
+
+    dimension: str
+    cap: Value
+    used: Value
+    unit: str | None = None
+
+
+def encode_resource_budget(v: ResourceBudget):
+    m = {}
+    m["dimension"] = enc_string(v.dimension)
+    m["cap"] = encode_value(v.cap)
+    m["used"] = encode_value(v.used)
+    if v.unit is not None:
+        m["unit"] = enc_string(v.unit)
+    return m
+
+
+def decode_resource_budget(j, path: str) -> ResourceBudget:
+    m = obj(j, path)
+    only_fields(m, ("dimension", "cap", "used", "unit"), path)
+    return ResourceBudget(dimension=req(m, "dimension", path, dec_string), cap=req(m, "cap", path, decode_value), used=req(m, "used", path, decode_value), unit=opt(m, "unit", path, dec_string))
+
+
+@dataclass
+class AuthorityLease:
+    """A time-bound, attenuable, multi-dimensional capability lease (Space + Time + Vector Budgets + Freshness Conditions). Child leases must strictly narrow their parent lease across every dimension."""
+
+    id: str
+    charter_digest: str
+    tenant: str
+    subject: str
+    allowed_tools: list[str]
+    allowed_operations: list[str]
+    allowed_categories: list[str]
+    issued_ms: int
+    expires_ms: int
+    budgets: list["ResourceBudget"]
+    parent_lease: str | None = None
+    max_staleness_ms: int | None = None
+    revoked_ms: int | None = None
+    note: str | None = None
+
+
+def encode_authority_lease(v: AuthorityLease):
+    m = {}
+    m["id"] = enc_string(v.id)
+    if v.parent_lease is not None:
+        m["parent_lease"] = enc_string(v.parent_lease)
+    m["charter_digest"] = enc_string(v.charter_digest)
+    m["tenant"] = enc_string(v.tenant)
+    m["subject"] = enc_string(v.subject)
+    m["allowed_tools"] = [enc_string(e) for e in v.allowed_tools]
+    m["allowed_operations"] = [enc_string(e) for e in v.allowed_operations]
+    m["allowed_categories"] = [enc_string(e) for e in v.allowed_categories]
+    m["issued_ms"] = enc_u64(v.issued_ms)
+    m["expires_ms"] = enc_u64(v.expires_ms)
+    if v.max_staleness_ms is not None:
+        m["max_staleness_ms"] = enc_u64(v.max_staleness_ms)
+    m["budgets"] = [encode_resource_budget(e) for e in v.budgets]
+    if v.revoked_ms is not None:
+        m["revoked_ms"] = enc_u64(v.revoked_ms)
+    if v.note is not None:
+        m["note"] = enc_string(v.note)
+    return m
+
+
+def decode_authority_lease(j, path: str) -> AuthorityLease:
+    m = obj(j, path)
+    only_fields(m, ("id", "parent_lease", "charter_digest", "tenant", "subject", "allowed_tools", "allowed_operations", "allowed_categories", "issued_ms", "expires_ms", "max_staleness_ms", "budgets", "revoked_ms", "note"), path)
+    return AuthorityLease(id=req(m, "id", path, dec_id), parent_lease=opt(m, "parent_lease", path, dec_id), charter_digest=req(m, "charter_digest", path, dec_digest), tenant=req(m, "tenant", path, dec_id), subject=req(m, "subject", path, dec_id), allowed_tools=req(m, "allowed_tools", path, dec_list(dec_id)), allowed_operations=req(m, "allowed_operations", path, dec_list(dec_string)), allowed_categories=req(m, "allowed_categories", path, dec_list(dec_string)), issued_ms=req(m, "issued_ms", path, dec_u64), expires_ms=req(m, "expires_ms", path, dec_u64), max_staleness_ms=opt(m, "max_staleness_ms", path, dec_u64), budgets=req(m, "budgets", path, dec_list(decode_resource_budget)), revoked_ms=opt(m, "revoked_ms", path, dec_u64), note=opt(m, "note", path, dec_string))
+
+
+@dataclass
+class VerifiedRead:
+    """An authoritative read observation cached by the Guard or boundary adapter for freshness watchdogs and wire-level provenance argument pinning."""
+
+    source: str
+    operation: str
+    entity_key: str
+    fields: dict[str, Value]
+    observed_ms: int
+    provenance: "ProvenanceTier"
+    snapshot_digest: str | None = None
+
+
+def encode_verified_read(v: VerifiedRead):
+    m = {}
+    m["source"] = enc_string(v.source)
+    m["operation"] = enc_string(v.operation)
+    m["entity_key"] = enc_string(v.entity_key)
+    m["fields"] = {k: encode_value(e) for k, e in v.fields.items()}
+    if v.snapshot_digest is not None:
+        m["snapshot_digest"] = enc_string(v.snapshot_digest)
+    m["observed_ms"] = enc_u64(v.observed_ms)
+    m["provenance"] = encode_provenance_tier(v.provenance)
+    return m
+
+
+def decode_verified_read(j, path: str) -> VerifiedRead:
+    m = obj(j, path)
+    only_fields(m, ("source", "operation", "entity_key", "fields", "snapshot_digest", "observed_ms", "provenance"), path)
+    return VerifiedRead(source=req(m, "source", path, dec_id), operation=req(m, "operation", path, dec_string), entity_key=req(m, "entity_key", path, dec_string), fields=req(m, "fields", path, dec_map(decode_value)), snapshot_digest=opt(m, "snapshot_digest", path, dec_digest), observed_ms=req(m, "observed_ms", path, dec_u64), provenance=req(m, "provenance", path, decode_provenance_tier))
+
+
+@dataclass
+class FreshnessRule:
+    """Watchdog rule requiring a side-effecting call to rest on a VerifiedRead younger than max_staleness_ms (and optionally matching an exact snapshot_digest). Stale or clock-skewed reads decay to Kleene unknown."""
+
+    id: str
+    tool: str
+    operation: str
+    source_operation: str
+    key_field: str
+    max_staleness_ms: int
+    require_snapshot_match: bool
+    min_provenance: "ProvenanceTier"
+
+
+def encode_freshness_rule(v: FreshnessRule):
+    m = {}
+    m["id"] = enc_string(v.id)
+    m["tool"] = enc_string(v.tool)
+    m["operation"] = enc_string(v.operation)
+    m["source_operation"] = enc_string(v.source_operation)
+    m["key_field"] = enc_string(v.key_field)
+    m["max_staleness_ms"] = enc_u64(v.max_staleness_ms)
+    m["require_snapshot_match"] = enc_bool(v.require_snapshot_match)
+    m["min_provenance"] = encode_provenance_tier(v.min_provenance)
+    return m
+
+
+def decode_freshness_rule(j, path: str) -> FreshnessRule:
+    m = obj(j, path)
+    only_fields(m, ("id", "tool", "operation", "source_operation", "key_field", "max_staleness_ms", "require_snapshot_match", "min_provenance"), path)
+    return FreshnessRule(id=req(m, "id", path, dec_id), tool=req(m, "tool", path, dec_id), operation=req(m, "operation", path, dec_string), source_operation=req(m, "source_operation", path, dec_string), key_field=req(m, "key_field", path, dec_string), max_staleness_ms=req(m, "max_staleness_ms", path, dec_u64), require_snapshot_match=req(m, "require_snapshot_match", path, dec_bool), min_provenance=req(m, "min_provenance", path, decode_provenance_tier))
+
+
+@dataclass
+class ProvenanceRule:
+    """Wire-level taint/noninterference rule pinning a consequential write argument to a value observed in an authoritative VerifiedRead within the active session. allow_numeric_le permits exact numeric subsets (e.g. partial refund <= verified order total)."""
+
+    id: str
+    tool: str
+    operation: str
+    field: str
+    source_operation: str
+    source_field: str
+    min_provenance: "ProvenanceTier"
+    allow_numeric_le: bool
+    key_field: str | None = None
+    max_staleness_ms: int | None = None
+
+
+def encode_provenance_rule(v: ProvenanceRule):
+    m = {}
+    m["id"] = enc_string(v.id)
+    m["tool"] = enc_string(v.tool)
+    m["operation"] = enc_string(v.operation)
+    m["field"] = enc_string(v.field)
+    m["source_operation"] = enc_string(v.source_operation)
+    m["source_field"] = enc_string(v.source_field)
+    if v.key_field is not None:
+        m["key_field"] = enc_string(v.key_field)
+    m["min_provenance"] = encode_provenance_tier(v.min_provenance)
+    if v.max_staleness_ms is not None:
+        m["max_staleness_ms"] = enc_u64(v.max_staleness_ms)
+    m["allow_numeric_le"] = enc_bool(v.allow_numeric_le)
+    return m
+
+
+def decode_provenance_rule(j, path: str) -> ProvenanceRule:
+    m = obj(j, path)
+    only_fields(m, ("id", "tool", "operation", "field", "source_operation", "source_field", "key_field", "min_provenance", "max_staleness_ms", "allow_numeric_le"), path)
+    return ProvenanceRule(id=req(m, "id", path, dec_id), tool=req(m, "tool", path, dec_id), operation=req(m, "operation", path, dec_string), field=req(m, "field", path, dec_string), source_operation=req(m, "source_operation", path, dec_string), source_field=req(m, "source_field", path, dec_string), key_field=opt(m, "key_field", path, dec_string), min_provenance=req(m, "min_provenance", path, decode_provenance_tier), max_staleness_ms=opt(m, "max_staleness_ms", path, dec_u64), allow_numeric_le=req(m, "allow_numeric_le", path, dec_bool))
+
+
+@dataclass
+class SequenceRule:
+    """Statically bounded O(1) finite-state call-ordering monitor. required_prior names operations that must have succeeded earlier (within window_ms if set); forbidden_after names tainting operations after which this call is locked (within window_ms if set)."""
+
+    id: str
+    tool: str
+    operation: str
+    required_prior: list[str]
+    forbidden_after: list[str]
+    window_ms: int | None = None
+    match_key_field: str | None = None
+
+
+def encode_sequence_rule(v: SequenceRule):
+    m = {}
+    m["id"] = enc_string(v.id)
+    m["tool"] = enc_string(v.tool)
+    m["operation"] = enc_string(v.operation)
+    m["required_prior"] = [enc_string(e) for e in v.required_prior]
+    m["forbidden_after"] = [enc_string(e) for e in v.forbidden_after]
+    if v.window_ms is not None:
+        m["window_ms"] = enc_u64(v.window_ms)
+    if v.match_key_field is not None:
+        m["match_key_field"] = enc_string(v.match_key_field)
+    return m
+
+
+def decode_sequence_rule(j, path: str) -> SequenceRule:
+    m = obj(j, path)
+    only_fields(m, ("id", "tool", "operation", "required_prior", "forbidden_after", "window_ms", "match_key_field"), path)
+    return SequenceRule(id=req(m, "id", path, dec_id), tool=req(m, "tool", path, dec_id), operation=req(m, "operation", path, dec_string), required_prior=req(m, "required_prior", path, dec_list(dec_string)), forbidden_after=req(m, "forbidden_after", path, dec_list(dec_string)), window_ms=opt(m, "window_ms", path, dec_u64), match_key_field=opt(m, "match_key_field", path, dec_string))
+
+
+@dataclass
+class SimplexFallback:
+    """Deterministic fallback route selected by the Guard when an operation trips one of the declared triggers, avoiding both unsafe fail-open and blind SLA-breaking freezes."""
+
+    operation: str
+    mode: "FallbackMode"
+    target: str
+    triggers: list["FallbackTrigger"]
+    description: str | None = None
+
+
+def encode_simplex_fallback(v: SimplexFallback):
+    m = {}
+    m["operation"] = enc_string(v.operation)
+    m["mode"] = encode_fallback_mode(v.mode)
+    m["target"] = enc_string(v.target)
+    m["triggers"] = [encode_fallback_trigger(e) for e in v.triggers]
+    if v.description is not None:
+        m["description"] = enc_string(v.description)
+    return m
+
+
+def decode_simplex_fallback(j, path: str) -> SimplexFallback:
+    m = obj(j, path)
+    only_fields(m, ("operation", "mode", "target", "triggers", "description"), path)
+    return SimplexFallback(operation=req(m, "operation", path, dec_string), mode=req(m, "mode", path, decode_fallback_mode), target=req(m, "target", path, dec_string), triggers=req(m, "triggers", path, dec_list(decode_fallback_trigger)), description=opt(m, "description", path, dec_string))
+
+
+@dataclass
+class CategoryRevocation:
+    """Out-of-band category-scoped circuit breaker (e.g. money_movement, external_comms, infra_mutation) revoking write authority for listed operations without taking down unrelated or read-only capabilities."""
+
+    category: str
+    revoked: bool
+    reason: str
+    by: str
+    at_ms: int
+    operations: list[str]
+
+
+def encode_category_revocation(v: CategoryRevocation):
+    m = {}
+    m["category"] = enc_string(v.category)
+    m["revoked"] = enc_bool(v.revoked)
+    m["reason"] = enc_string(v.reason)
+    m["by"] = enc_string(v.by)
+    m["at_ms"] = enc_u64(v.at_ms)
+    m["operations"] = [enc_string(e) for e in v.operations]
+    return m
+
+
+def decode_category_revocation(j, path: str) -> CategoryRevocation:
+    m = obj(j, path)
+    only_fields(m, ("category", "revoked", "reason", "by", "at_ms", "operations"), path)
+    return CategoryRevocation(category=req(m, "category", path, dec_string), revoked=req(m, "revoked", path, dec_bool), reason=req(m, "reason", path, dec_string), by=req(m, "by", path, dec_id), at_ms=req(m, "at_ms", path, dec_u64), operations=req(m, "operations", path, dec_list(dec_string)))
+
+
+@dataclass
+class HardwareApprovalAssertion:
+    """Cryptographic approval assertion produced by a WebAuthn/Passkey/FIDO2 authenticator or hardware Ed25519 key bound to the exact canonical approval challenge digest (geo-hw-approval/1)."""
+
+    suite: "HardwareAuthSuite"
+    key_id: str
+    public_key: bytes
+    challenge_digest: str
+    signature: bytes
+    user_verified: bool
+    signed_at_ms: int
+    authenticator_data: bytes | None = None
+    client_data_json: bytes | None = None
+    rp_id: str | None = None
+
+
+def encode_hardware_approval_assertion(v: HardwareApprovalAssertion):
+    m = {}
+    m["suite"] = encode_hardware_auth_suite(v.suite)
+    m["key_id"] = enc_string(v.key_id)
+    m["public_key"] = enc_bytes(v.public_key)
+    m["challenge_digest"] = enc_string(v.challenge_digest)
+    if v.authenticator_data is not None:
+        m["authenticator_data"] = enc_bytes(v.authenticator_data)
+    if v.client_data_json is not None:
+        m["client_data_json"] = enc_bytes(v.client_data_json)
+    m["signature"] = enc_bytes(v.signature)
+    if v.rp_id is not None:
+        m["rp_id"] = enc_string(v.rp_id)
+    m["user_verified"] = enc_bool(v.user_verified)
+    m["signed_at_ms"] = enc_u64(v.signed_at_ms)
+    return m
+
+
+def decode_hardware_approval_assertion(j, path: str) -> HardwareApprovalAssertion:
+    m = obj(j, path)
+    only_fields(m, ("suite", "key_id", "public_key", "challenge_digest", "authenticator_data", "client_data_json", "signature", "rp_id", "user_verified", "signed_at_ms"), path)
+    return HardwareApprovalAssertion(suite=req(m, "suite", path, decode_hardware_auth_suite), key_id=req(m, "key_id", path, dec_id), public_key=req(m, "public_key", path, dec_bytes), challenge_digest=req(m, "challenge_digest", path, dec_digest), authenticator_data=opt(m, "authenticator_data", path, dec_bytes), client_data_json=opt(m, "client_data_json", path, dec_bytes), signature=req(m, "signature", path, dec_bytes), rp_id=opt(m, "rp_id", path, dec_string), user_verified=req(m, "user_verified", path, dec_bool), signed_at_ms=req(m, "signed_at_ms", path, dec_u64))
+
+
+@dataclass
+class StageReceipt:
+    """Three-stage cryptographic decision receipt separating (1) observed inputs & freshness, (2) authorized Guard/kernel decision, and (3) independent system-of-record confirmation."""
+
+    observed_inputs_digest: str
+    freshness_ok: bool
+    authorized_outcome: "KernelVerdict"
+    charter_or_policy_digest: str
+    hardware_approval_verified: bool
+    confirmed_effect_status: str
+    max_input_age_ms: int | None = None
+    lease_id: str | None = None
+    fallback_target: str | None = None
+    confirmed_receipt_digest: str | None = None
+
+
+def encode_stage_receipt(v: StageReceipt):
+    m = {}
+    m["observed_inputs_digest"] = enc_string(v.observed_inputs_digest)
+    if v.max_input_age_ms is not None:
+        m["max_input_age_ms"] = enc_u64(v.max_input_age_ms)
+    m["freshness_ok"] = enc_bool(v.freshness_ok)
+    m["authorized_outcome"] = encode_kernel_verdict(v.authorized_outcome)
+    m["charter_or_policy_digest"] = enc_string(v.charter_or_policy_digest)
+    if v.lease_id is not None:
+        m["lease_id"] = enc_string(v.lease_id)
+    if v.fallback_target is not None:
+        m["fallback_target"] = enc_string(v.fallback_target)
+    m["hardware_approval_verified"] = enc_bool(v.hardware_approval_verified)
+    m["confirmed_effect_status"] = enc_string(v.confirmed_effect_status)
+    if v.confirmed_receipt_digest is not None:
+        m["confirmed_receipt_digest"] = enc_string(v.confirmed_receipt_digest)
+    return m
+
+
+def decode_stage_receipt(j, path: str) -> StageReceipt:
+    m = obj(j, path)
+    only_fields(m, ("observed_inputs_digest", "max_input_age_ms", "freshness_ok", "authorized_outcome", "charter_or_policy_digest", "lease_id", "fallback_target", "hardware_approval_verified", "confirmed_effect_status", "confirmed_receipt_digest"), path)
+    return StageReceipt(observed_inputs_digest=req(m, "observed_inputs_digest", path, dec_digest), max_input_age_ms=opt(m, "max_input_age_ms", path, dec_u64), freshness_ok=req(m, "freshness_ok", path, dec_bool), authorized_outcome=req(m, "authorized_outcome", path, decode_kernel_verdict), charter_or_policy_digest=req(m, "charter_or_policy_digest", path, dec_digest), lease_id=opt(m, "lease_id", path, dec_id), fallback_target=opt(m, "fallback_target", path, dec_string), hardware_approval_verified=req(m, "hardware_approval_verified", path, dec_bool), confirmed_effect_status=req(m, "confirmed_effect_status", path, dec_string), confirmed_receipt_digest=opt(m, "confirmed_receipt_digest", path, dec_digest))
+
+
+@dataclass
+class KernelDecision:
+    """Deterministic output of one portable AuthorityKernel evaluation step (shared across Rust, WebAssembly, embedded no_std, and SDK bindings)."""
+
+    verdict: "KernelVerdict"
+    reasons: list[str]
+    stage_receipt: "StageReceipt"
+    trigger: "FallbackTrigger" | None = None
+    fallback: "SimplexFallback" | None = None
+
+
+def encode_kernel_decision(v: KernelDecision):
+    m = {}
+    m["verdict"] = encode_kernel_verdict(v.verdict)
+    if v.trigger is not None:
+        m["trigger"] = encode_fallback_trigger(v.trigger)
+    if v.fallback is not None:
+        m["fallback"] = encode_simplex_fallback(v.fallback)
+    m["reasons"] = [enc_string(e) for e in v.reasons]
+    m["stage_receipt"] = encode_stage_receipt(v.stage_receipt)
+    return m
+
+
+def decode_kernel_decision(j, path: str) -> KernelDecision:
+    m = obj(j, path)
+    only_fields(m, ("verdict", "trigger", "fallback", "reasons", "stage_receipt"), path)
+    return KernelDecision(verdict=req(m, "verdict", path, decode_kernel_verdict), trigger=opt(m, "trigger", path, decode_fallback_trigger), fallback=opt(m, "fallback", path, decode_simplex_fallback), reasons=req(m, "reasons", path, dec_list(dec_string)), stage_receipt=req(m, "stage_receipt", path, decode_stage_receipt))
+
+
 REGISTRY = {
     "Capability": (encode_capability, decode_capability),
     "CapabilityStatus": (encode_capability_status, decode_capability_status),
@@ -7795,6 +8234,22 @@ REGISTRY = {
     "AuthorityCeiling": (encode_authority_ceiling, decode_authority_ceiling),
     "AuthorityStepDownCause": (encode_authority_step_down_cause, decode_authority_step_down_cause),
     "AuthorityStepDown": (encode_authority_step_down, decode_authority_step_down),
+    "ProvenanceTier": (encode_provenance_tier, decode_provenance_tier),
+    "FallbackMode": (encode_fallback_mode, decode_fallback_mode),
+    "FallbackTrigger": (encode_fallback_trigger, decode_fallback_trigger),
+    "HardwareAuthSuite": (encode_hardware_auth_suite, decode_hardware_auth_suite),
+    "KernelVerdict": (encode_kernel_verdict, decode_kernel_verdict),
+    "ResourceBudget": (encode_resource_budget, decode_resource_budget),
+    "AuthorityLease": (encode_authority_lease, decode_authority_lease),
+    "VerifiedRead": (encode_verified_read, decode_verified_read),
+    "FreshnessRule": (encode_freshness_rule, decode_freshness_rule),
+    "ProvenanceRule": (encode_provenance_rule, decode_provenance_rule),
+    "SequenceRule": (encode_sequence_rule, decode_sequence_rule),
+    "SimplexFallback": (encode_simplex_fallback, decode_simplex_fallback),
+    "CategoryRevocation": (encode_category_revocation, decode_category_revocation),
+    "HardwareApprovalAssertion": (encode_hardware_approval_assertion, decode_hardware_approval_assertion),
+    "StageReceipt": (encode_stage_receipt, decode_stage_receipt),
+    "KernelDecision": (encode_kernel_decision, decode_kernel_decision),
     "Value": (encode_value, decode_value),
 }
 

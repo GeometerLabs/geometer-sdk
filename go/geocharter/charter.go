@@ -83,17 +83,58 @@ const (
 
 // Charter represents a `geometer.charter/1` boundary specification.
 type Charter struct {
-	Spec        string   `json:"spec"`
-	ID          string   `json:"id"`
-	Version     string   `json:"version"`
-	Title       string   `json:"title"`
-	Owner       Owner    `json:"owner"`
-	Action      Action   `json:"action"`
-	Autonomy    Autonomy `json:"autonomy"`
-	Modules     Modules  `json:"modules"`
-	Tests       Tests    `json:"tests"`
-	Coverage    Coverage `json:"coverage"`
-	TargetLevel Level    `json:"target_level"`
+	Spec                 string            `json:"spec"`
+	ID                   string            `json:"id"`
+	Version              string            `json:"version"`
+	Title                string            `json:"title"`
+	Owner                Owner             `json:"owner"`
+	Action               Action            `json:"action"`
+	Autonomy             Autonomy          `json:"autonomy"`
+	Modules              Modules           `json:"modules"`
+	Tests                Tests             `json:"tests"`
+	Coverage             Coverage          `json:"coverage"`
+	TargetLevel          Level             `json:"target_level"`
+	Leases               *CharterLeases    `json:"leases,omitempty"`
+	Freshness            *CharterFreshness `json:"freshness,omitempty"`
+	RevocationCategories []string          `json:"revocation_categories,omitempty"`
+}
+
+// SimplexFallbackConfig declares an optional deterministic fallback route (ADR-0072).
+type SimplexFallbackConfig struct {
+	Target      string   `json:"target"`
+	Mode        string   `json:"mode"`
+	Triggers    []string `json:"triggers"`
+	Description string   `json:"description,omitempty"`
+}
+
+// HardwareApprovalConfig declares optional hardware-signed approval requirements (ADR-0072).
+type HardwareApprovalConfig struct {
+	Required bool     `json:"required"`
+	Methods  []string `json:"methods,omitempty"`
+	RPID     string   `json:"rp_id,omitempty"`
+}
+
+// ResourceCapsConfig declares optional saturating resource caps on Charter leases (ADR-0072).
+type ResourceCapsConfig struct {
+	CurrencyMinorUnits *int64 `json:"currency_minor_units,omitempty"`
+	EffectCount        *int64 `json:"effect_count,omitempty"`
+	LLMTokens          *int64 `json:"llm_tokens,omitempty"`
+	ComputeMs          *int64 `json:"compute_ms,omitempty"`
+	RecordsRead        *int64 `json:"records_read,omitempty"`
+}
+
+// CharterLeases declares optional AuthorityLease bounds for sub-agent delegation (ADR-0072).
+type CharterLeases struct {
+	DefaultTTLSeconds *int64              `json:"default_ttl_seconds,omitempty"`
+	MaxTTLSeconds     *int64              `json:"max_ttl_seconds,omitempty"`
+	AllowAttenuation  *bool               `json:"allow_attenuation,omitempty"`
+	ResourceCaps      *ResourceCapsConfig `json:"resource_caps,omitempty"`
+}
+
+// CharterFreshness declares an optional input-freshness watchdog ceiling (ADR-0072).
+type CharterFreshness struct {
+	MaxStalenessMs       int64 `json:"max_staleness_ms"`
+	RequireSnapshotMatch *bool `json:"require_snapshot_match,omitempty"`
 }
 
 // Owner names the accountable human role and governance process.
@@ -115,10 +156,12 @@ type Action struct {
 // Autonomy partitions software authority into allow, require_human, forbid,
 // and a fail-closed on_unknown_outcome policy.
 type Autonomy struct {
-	Allow            []string             `json:"allow"`
-	RequireHuman     []string             `json:"require_human"`
-	Forbid           []string             `json:"forbid"`
-	OnUnknownOutcome UnknownOutcomePolicy `json:"on_unknown_outcome"`
+	Allow            []string                `json:"allow"`
+	RequireHuman     []string                `json:"require_human"`
+	Forbid           []string                `json:"forbid"`
+	OnUnknownOutcome UnknownOutcomePolicy    `json:"on_unknown_outcome"`
+	SimplexFallback  *SimplexFallbackConfig  `json:"simplex_fallback,omitempty"`
+	HardwareApproval *HardwareApprovalConfig `json:"hardware_approval,omitempty"`
 }
 
 // Modules configures optional memory, privacy, and cryptographic signing controls.
@@ -225,6 +268,25 @@ var (
 		"none":        true,
 		"amd-sev-snp": true,
 		"intel-tdx":   true,
+	}
+	allowedFallbackModes = map[string]bool{
+		"deterministic_handler": true,
+		"reduce_only":           true,
+		"read_only_fallback":    true,
+		"reconcile_lookup":      true,
+	}
+	allowedFallbackTriggers = map[string]bool{
+		"unknown_outcome":  true,
+		"boundary_breach":  true,
+		"stale_context":    true,
+		"budget_exhausted": true,
+		"model_timeout":    true,
+		"category_revoked": true,
+	}
+	allowedHardwareApprovalMethods = map[string]bool{
+		"webauthn_es256":   true,
+		"webauthn_ed25519": true,
+		"ed25519_key":      true,
 	}
 )
 
@@ -352,6 +414,54 @@ func validateRawCharterStructure(raw []byte) error {
 		return errors.New(`missing required field "autonomy.require_human"`)
 	} else if isJSONNull(reqHuman) {
 		return errors.New(`"autonomy.require_human" must be an array, not null`)
+	}
+	if rawSimplex, ok := autoKeys["simplex_fallback"]; ok {
+		sKeys, err := decodeJSONObject(rawSimplex, "autonomy.simplex_fallback")
+		if err != nil {
+			return err
+		}
+		if err := rejectBlankOrNullOptionalString(sKeys, "description", "autonomy.simplex_fallback"); err != nil {
+			return err
+		}
+	}
+	if rawHw, ok := autoKeys["hardware_approval"]; ok {
+		hwKeys, err := decodeJSONObject(rawHw, "autonomy.hardware_approval")
+		if err != nil {
+			return err
+		}
+		if err := requireNonNullKey(hwKeys, "required", "autonomy.hardware_approval"); err != nil {
+			return err
+		}
+		if err := rejectBlankOrNullOptionalString(hwKeys, "rp_id", "autonomy.hardware_approval"); err != nil {
+			return err
+		}
+		if err := rejectNullOptionalKeys(hwKeys, "autonomy.hardware_approval", "methods"); err != nil {
+			return err
+		}
+	}
+	if rawLeases, ok := top["leases"]; ok {
+		lKeys, err := decodeJSONObject(rawLeases, "leases")
+		if err != nil {
+			return err
+		}
+		if err := rejectNullOptionalKeys(lKeys, "leases", "default_ttl_seconds", "max_ttl_seconds", "allow_attenuation", "resource_caps"); err != nil {
+			return err
+		}
+	}
+	if rawFresh, ok := top["freshness"]; ok {
+		fKeys, err := decodeJSONObject(rawFresh, "freshness")
+		if err != nil {
+			return err
+		}
+		if err := requireNonNullKey(fKeys, "max_staleness_ms", "freshness"); err != nil {
+			return err
+		}
+		if err := rejectNullOptionalKeys(fKeys, "freshness", "require_snapshot_match"); err != nil {
+			return err
+		}
+	}
+	if rawCats, ok := top["revocation_categories"]; ok && isJSONNull(rawCats) {
+		return errors.New(`optional field "revocation_categories" must be omitted, not null`)
 	}
 
 	modKeys, err := decodeJSONObject(top["modules"], "modules")
@@ -513,6 +623,86 @@ func (c Charter) Validate() error {
 	case OnUnknownHoldForHuman, OnUnknownDeny, OnUnknownReconcileFirst, OnUnknownEscalateAndFreeze:
 	default:
 		add(fmt.Sprintf("autonomy.on_unknown_outcome %q is not an allowed fail-closed policy", c.Autonomy.OnUnknownOutcome))
+	}
+
+	// Optional ADR-0072 hardware-inspired primitives.
+	if sf := c.Autonomy.SimplexFallback; sf != nil {
+		if strings.TrimSpace(sf.Target) == "" {
+			add("autonomy.simplex_fallback.target must be non-empty")
+		}
+		if !allowedFallbackModes[sf.Mode] {
+			add(fmt.Sprintf("autonomy.simplex_fallback.mode %q is invalid", sf.Mode))
+		}
+		if len(sf.Triggers) == 0 {
+			add("autonomy.simplex_fallback.triggers must contain at least one trigger")
+		} else {
+			seenTrig := make(map[string]bool, len(sf.Triggers))
+			for _, tr := range sf.Triggers {
+				if !allowedFallbackTriggers[tr] {
+					add(fmt.Sprintf("autonomy.simplex_fallback.triggers contains invalid trigger %q", tr))
+				}
+				if seenTrig[tr] {
+					add(fmt.Sprintf("autonomy.simplex_fallback.triggers contains duplicate trigger %q", tr))
+				}
+				seenTrig[tr] = true
+			}
+		}
+	}
+	if hw := c.Autonomy.HardwareApproval; hw != nil {
+		if hw.Required && len(hw.Methods) == 0 {
+			add("autonomy.hardware_approval.methods must be non-empty when required=true")
+		}
+		if len(hw.Methods) > 0 {
+			seenMeth := make(map[string]bool, len(hw.Methods))
+			for _, m := range hw.Methods {
+				if !allowedHardwareApprovalMethods[m] {
+					add(fmt.Sprintf("autonomy.hardware_approval.methods contains invalid method %q", m))
+				}
+				if seenMeth[m] {
+					add(fmt.Sprintf("autonomy.hardware_approval.methods contains duplicate method %q", m))
+				}
+				seenMeth[m] = true
+			}
+		}
+	}
+	if l := c.Leases; l != nil {
+		if l.DefaultTTLSeconds != nil && *l.DefaultTTLSeconds < 1 {
+			add("leases.default_ttl_seconds must be >= 1")
+		}
+		if l.MaxTTLSeconds != nil && *l.MaxTTLSeconds < 1 {
+			add("leases.max_ttl_seconds must be >= 1")
+		}
+		if l.DefaultTTLSeconds != nil && l.MaxTTLSeconds != nil && *l.DefaultTTLSeconds > *l.MaxTTLSeconds {
+			add("leases.default_ttl_seconds must be <= leases.max_ttl_seconds")
+		}
+		if rc := l.ResourceCaps; rc != nil {
+			for name, ptr := range map[string]*int64{
+				"currency_minor_units": rc.CurrencyMinorUnits,
+				"effect_count":         rc.EffectCount,
+				"llm_tokens":           rc.LLMTokens,
+				"compute_ms":           rc.ComputeMs,
+				"records_read":         rc.RecordsRead,
+			} {
+				if ptr != nil && *ptr < 0 {
+					add(fmt.Sprintf("leases.resource_caps.%s must be >= 0", name))
+				}
+			}
+		}
+	}
+	if fr := c.Freshness; fr != nil && fr.MaxStalenessMs < 1 {
+		add("freshness.max_staleness_ms must be >= 1")
+	}
+	if c.RevocationCategories != nil {
+		if len(c.RevocationCategories) == 0 || hasEmptyString(c.RevocationCategories) {
+			add("revocation_categories must contain non-empty category names")
+		}
+		seenCat := make(map[string]bool, len(c.RevocationCategories))
+		for _, cat := range c.RevocationCategories {
+			if seenCat[cat] {
+				add(fmt.Sprintf("revocation_categories contains duplicate category %q", cat))
+			}
+			seenCat[cat] = true
+		}
 	}
 
 	// Optional modules.

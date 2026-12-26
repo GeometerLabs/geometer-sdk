@@ -114,6 +114,60 @@ class CharterConformanceTests(unittest.TestCase):
         self.assertIn("<= 50.00 USD", canon)
         self.assertNotIn("\\u003c", canon)
 
+    def test_hardware_primitives_adr0072_validate_and_reject_invalid(self):
+        refund = next(v for v in VECTORS["positive"] if v["id"] == "payments.refund-agent")
+        extended = copy.deepcopy(refund["charter"])
+        extended["autonomy"]["simplex_fallback"] = {
+            "target": "payments.orders.reconcile_status",
+            "mode": "reconcile_lookup",
+            "triggers": ["stale_context", "category_revoked"],
+            "description": "Re-check authoritative order record on stale state",
+        }
+        extended["autonomy"]["hardware_approval"] = {
+            "required": True,
+            "methods": ["webauthn_es256", "webauthn_ed25519"],
+            "rp_id": "approvals.example.com",
+        }
+        extended["leases"] = {
+            "default_ttl_seconds": 900,
+            "max_ttl_seconds": 3600,
+            "allow_attenuation": True,
+            "resource_caps": {
+                "currency_minor_units": 50000,
+                "effect_count": 25,
+                "llm_tokens": 200000,
+                "records_read": 500,
+            },
+        }
+        extended["freshness"] = {
+            "max_staleness_ms": 15000,
+            "require_snapshot_match": True,
+        }
+        extended["revocation_categories"] = ["money_movement"]
+
+        parsed = parse_charter(json.dumps(extended))
+        d1 = charter_digest(parsed)
+        canon = canonical_charter_json(parsed)
+        self.assertEqual(charter_digest(parse_charter(canon)), d1)
+
+        # Invalid TTL ordering must fail.
+        bad_ttl = copy.deepcopy(extended)
+        bad_ttl["leases"]["default_ttl_seconds"] = 7200
+        with self.assertRaises(CharterValidationError):
+            validate_charter(bad_ttl)
+
+        # hardware_approval.required=True without methods must fail.
+        bad_hw = copy.deepcopy(extended)
+        del bad_hw["autonomy"]["hardware_approval"]["methods"]
+        with self.assertRaises(CharterValidationError):
+            validate_charter(bad_hw)
+
+        # Zero freshness ceiling must fail.
+        bad_fresh = copy.deepcopy(extended)
+        bad_fresh["freshness"]["max_staleness_ms"] = 0
+        with self.assertRaises(CharterValidationError):
+            validate_charter(bad_fresh)
+
 
 if __name__ == "__main__":
     unittest.main()
